@@ -731,6 +731,7 @@ firebase.auth().onAuthStateChanged((user) => {
 
 <div id="walletModal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-md flex justify-center items-center z-[10000] p-4">
     <div class="bg-white p-6 w-full max-w-[380px] rounded-[28px] shadow-2xl relative">
+        <h4 id="wallet-modal-title" class="font-bold mb-4 font-zh text-morandi-dark-gray">新增會員或支付</h4>
         <div class="space-y-3">
             <div class="field-group">
                 <label class="text-xs font-bold text-morandi-dark-gray mb-1">類型</label>
@@ -790,6 +791,7 @@ const DB_NODE      = 'ashley_private_db_2026';
 let mainCalendar, bwCalendar, acadCalendar;
 let currentType = 'schedule', currentCategory = 'Personal', editingId = null;
 let isDataLoaded = false;
+let isCloudLoaded = false; // 是否已成功讀到雲端資料
 let editingTrxId = null;
 let lastEditedBookId = null;
 let currentBudgetMonth = new Date().getMonth();
@@ -890,6 +892,7 @@ function listenToCloud() {
     db.ref(DB_NODE).on('value', (snapshot) => {
         clearTimeout(fallbackTimer);
         const data = snapshot.val();
+        isCloudLoaded = true;
         if (data) applyCloudData(data);
         if (!isDataLoaded) {
             initUI();
@@ -1910,13 +1913,14 @@ function initWallet() {
         { id:'w4', title:'7-ELEVEN OpenPoint', subtitle:'', type:'barcode', linkUrl:'', img:null, bgColor:'', icon:'' },
         { id:'w5', title:'全聯 PX Pay', subtitle:'點擊開啟', type:'link', linkUrl:'https://iospxpay.page.link/MemberCard', img:null, bgColor:'#1A3A6B', icon:'svg:pxmart' }
     ];
-    // 保留已有圖片/subtitle，但 type/linkUrl/bgColor/icon 一律用預設值
+    // 只有第一次使用（完全沒有資料）才放入預設項目；已有資料一律原樣保留
     const existing = JSON.parse(localStorage.getItem(WALLET_KEY) || '[]');
-    const merged = def.map(d => {
-        const found = existing.find(e => e.id === d.id);
-        return found ? { ...found, id: d.id, title: d.title, type: d.type, linkUrl: d.linkUrl, bgColor: d.bgColor, icon: d.icon } : d;
-    });
-    localStorage.setItem(WALLET_KEY, JSON.stringify(merged)); syncToCloud();
+    const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    if (existing.length === 0 && !settings.walletCustomized) {
+        localStorage.setItem(WALLET_KEY, JSON.stringify(def));
+        // 雲端資料尚未載入時不可上傳，否則會用空白資料蓋掉雲端
+        if (isCloudLoaded) syncToCloud();
+    }
     renderWallet();
 }
 
@@ -2017,7 +2021,12 @@ function saveWalletItem() {
 function deleteWalletItem() {
     if (editingWalletId && confirm('確定要刪除此項目嗎？')) {
         let items = JSON.parse(localStorage.getItem(WALLET_KEY) || '[]').filter(x => x.id !== editingWalletId);
-        localStorage.setItem(WALLET_KEY, JSON.stringify(items)); syncToCloud(); renderWallet();
+        localStorage.setItem(WALLET_KEY, JSON.stringify(items));
+        // 記住使用者刪除過項目，全部刪光後也不會再自動補回預設項目
+        const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+        settings.walletCustomized = true;
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+        syncToCloud(); renderWallet();
     }
     closeWalletModal();
 }
