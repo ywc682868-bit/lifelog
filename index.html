@@ -1183,7 +1183,11 @@ function switchFinTab(tab) {
     document.querySelectorAll('#finance-section .bw-folder-tab').forEach((el,i) => { el.classList.remove('active'); el.style.zIndex = 3-i; });
     const activeBtn = document.getElementById(`btn-fin-${tab}`);
     activeBtn.classList.add('active'); activeBtn.style.zIndex = '10';
-    if (tab === 'invest') { renderSavings(); renderInvest(); }
+    if (tab === 'invest') {
+        renderSavings(); renderInvest();
+        // 打開分頁時自動更新，30 分鐘內不重複抓
+        if (Date.now() - investLastTry > 30 * 60 * 1000) fetchAllPrices();
+    }
 }
 
 // ── SAVINGS GOALS ─────────────────────────────────────────────
@@ -1301,12 +1305,16 @@ function saveInvest() {
     let items = JSON.parse(localStorage.getItem(INVEST_KEY) || '[]');
     if (editingInvestId) {
         const idx = items.findIndex(x => x.id === editingInvestId);
-        if (idx > -1) items[idx] = { ...items[idx], code, name, broker, amount, shares };
+        if (idx > -1) {
+            const codeChanged = items[idx].code !== code;
+            items[idx] = { ...items[idx], code, name, broker, amount, shares };
+            if (codeChanged) { items[idx].price = null; items[idx].priceDate = null; } // 換代碼後舊價格不適用
+        }
     } else {
         items.push({ id: 'inv_' + Date.now(), code, name, broker, amount, shares, price: null, lastUpdate: null });
     }
     localStorage.setItem(INVEST_KEY, JSON.stringify(items)); syncToCloud();
-    closeInvestModal(); renderInvest();
+    closeInvestModal(); renderInvest(); fetchAllPrices();
 }
 
 function deleteInvest() {
@@ -1316,47 +1324,64 @@ function deleteInvest() {
     closeInvestModal(); renderInvest();
 }
 
-async function fetchStockPrice(code) {
-    const suffixes = ['.TW', '.TWO'];
-    const proxies = [
-        url => `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`,
-        url => `https://corsproxy.io/?${encodeURIComponent(url)}`,
-    ];
-    for (const suffix of suffixes) {
-        const symbol = code + suffix;
-        const apiUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=5d`;
-        for (const proxyFn of proxies) {
-            try {
-                const res = await fetch(proxyFn(apiUrl), { signal: AbortSignal.timeout(8000) });
-                const raw = await res.text();
-                // allorigins 回傳 {contents: "..."}, corsproxy 直接回傳 JSON
-                let parsed;
-                try { const wrap = JSON.parse(raw); parsed = typeof wrap.contents === 'string' ? JSON.parse(wrap.contents) : wrap; }
-                catch(e) { parsed = JSON.parse(raw); }
-                const result = parsed?.chart?.result?.[0];
-                if (!result) continue;
-                const price = result.meta?.regularMarketPrice
-                    || result.indicators?.quote?.[0]?.close?.filter(Boolean).slice(-1)[0];
-                if (price && price > 0) return price;
-            } catch(e) { continue; }
-        }
-    }
-    return null;
+let investFetching = false, investLastTry = 0, investFailed = [];
+
+async function fetchJson(url) {
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+}
+
+// 來源一：FinMind 台股日成交（上市、上櫃、ETF 的收盤價）
+async function fetchFinMind(code) {
+    const from = new Date(); from.setDate(from.getDate() - 20); // 涵蓋春節長假
+    const json = await fetchJson(`https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=${encodeURIComponent(code)}&start_date=${localDateStr(from)}`);
+    const last = (json.data || []).filter(d => d.close > 0).pop();
+    if (!last) throw new Error('查無資料');
+    return { price: last.close, priceDate: last.date };
+}
+
+// 來源二：Yahoo（盤中價，需透過轉接服務，不一定可用）
+async function fetchYahoo(symbol, proxy) {
+    const json = await fetchJson(proxy + encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=5d`));
+    const meta = (typeof json.contents === 'string' ? JSON.parse(json.contents) : json)?.chart?.result?.[0]?.meta;
+    if (!(meta?.regularMarketPrice > 0) || !meta.regularMarketTime) throw new Error('查無資料');
+    return { price: meta.regularMarketPrice, priceDate: localDateStr(new Date(meta.regularMarketTime * 1000)) };
+}
+
+// 同時查詢各來源，採用日期最新的；同一天以盤中價優先
+async function fetchStockPrice(rawCode) {
+    const code = rawCode.replace(/\.TWO?$/i, '');
+    const proxies = ['https://api.allorigins.win/get?url=', 'https://corsproxy.io/?url='];
+    const yahoo = Promise.any(['.TW', '.TWO'].flatMap(sfx => proxies.map(p => fetchYahoo(code + sfx, p))));
+    const results = (await Promise.allSettled([yahoo, fetchFinMind(code)])).filter(x => x.status === 'fulfilled').map(x => x.value);
+    return results.sort((a, b) => b.priceDate.localeCompare(a.priceDate))[0] || null;
 }
 
 async function fetchAllPrices() {
+    if (investFetching) return;
+    investFetching = true; investLastTry = Date.now();
     const btn = document.querySelector('[onclick="fetchAllPrices()"]');
     if (btn) btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>更新中...';
-    const updates = {};
-    for (const item of JSON.parse(localStorage.getItem(INVEST_KEY) || '[]')) {
-        const price = await fetchStockPrice(item.code);
-        if (price) updates[item.id] = { price, lastUpdate: new Date().toLocaleDateString('zh-TW') };
+    try {
+        const codes = [...new Set(JSON.parse(localStorage.getItem(INVEST_KEY) || '[]').map(x => x.code))];
+        const prices = {};
+        await Promise.all(codes.map(async code => { prices[code] = await fetchStockPrice(code).catch(() => null); }));
+        investFailed = codes.filter(c => !prices[c]);
+        // 抓價需要時間，重新讀取後只更新價格，避免蓋掉期間的編輯；不用較舊的價格覆蓋較新的
+        let changed = false;
+        const items = JSON.parse(localStorage.getItem(INVEST_KEY) || '[]').map(x => {
+            const p = prices[x.code];
+            if (!p || (x.priceDate && p.priceDate < x.priceDate) || (x.price === p.price && x.priceDate === p.priceDate)) return x;
+            changed = true;
+            return { ...x, ...p, lastUpdate: new Date().toLocaleDateString('zh-TW') };
+        });
+        if (changed) { localStorage.setItem(INVEST_KEY, JSON.stringify(items)); syncToCloud(); }
+    } finally {
+        investFetching = false;
+        if (btn) btn.innerHTML = '<i class="fa-solid fa-rotate mr-1"></i>更新';
+        renderInvest();
     }
-    // 抓價需要時間，重新讀取後只更新價格，避免蓋掉期間的編輯
-    const items = JSON.parse(localStorage.getItem(INVEST_KEY) || '[]').map(x => ({ ...x, ...updates[x.id] }));
-    localStorage.setItem(INVEST_KEY, JSON.stringify(items)); syncToCloud();
-    renderInvest();
-    if (btn) btn.innerHTML = '<i class="fa-solid fa-rotate mr-1"></i>更新';
 }
 
 function renderInvest() {
@@ -1383,7 +1408,7 @@ function renderInvest() {
             <td class="text-sm">${item.name}</td>
             <td class="text-xs text-gray-400">${item.broker || '-'}</td>
             <td class="text-right font-mono text-sm">$${item.amount.toLocaleString()}</td>
-            <td class="text-right font-mono text-xs text-gray-500">${item.price ? '$' + item.price.toLocaleString() : '-'}</td>
+            <td class="text-right font-mono text-xs text-gray-500">${item.price ? '$' + item.price.toLocaleString() : '-'}${item.priceDate ? `<div class="text-[10px] text-gray-400">${item.priceDate.slice(5).replace('-', '/')}</div>` : ''}</td>
             <td class="text-right font-mono text-sm" style="${profitColor}">${profit !== null ? (profit >= 0 ? '+' : '') + '$' + profit.toLocaleString() + (profitPct ? ` (${profitPct}%)` : '') : '-'}</td>
             <td class="text-right"><button onclick="openInvestModal('${item.id}')" class="text-gray-300 hover:text-gray-500"><i class="fa-solid fa-pen text-xs"></i></button></td>
         </tr>`;
@@ -1404,8 +1429,12 @@ function renderInvest() {
     if (existingTfoot) existingTfoot.remove();
     table.appendChild(tfoot);
     if (sumEl) sumEl.innerHTML = '';
-    const lastUpdate = items.find(x => x.lastUpdate)?.lastUpdate;
-    if (lastEl && lastUpdate) lastEl.textContent = `更新於 ${lastUpdate}`;
+    if (lastEl) {
+        const dates = items.map(x => x.priceDate).filter(Boolean).sort();
+        const latest = dates.length ? `價格日期 ${dates[dates.length - 1].replace(/-/g, '/')}` : '';
+        const failed = investFailed.filter(c => items.some(x => x.code === c));
+        lastEl.innerHTML = escHtml(latest) + (failed.length ? ` <span class="text-red-400">抓不到：${escHtml(failed.join('、'))}</span>` : '');
+    }
 }
 
 // ── UTILITIES ─────────────────────────────────────────────────
