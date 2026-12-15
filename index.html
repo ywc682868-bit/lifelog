@@ -85,7 +85,7 @@
         #tab-reading { background-color: #E2E8E8; color: #A0B0B0; z-index: 4; }
         #tab-reading.active { background-color: #7F9F9F; color: white; z-index: 10; }
 
-        .category-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; width: 100%; }
+        .category-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; width: 100%; }
         .cat-btn { transition: all 0.2s; border: none; font-family: var(--font-en); opacity: 0.8; text-align: center; height: 30px; border-radius: 12px !important; font-size: 15px !important; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 100%; }
         .cat-btn.selected { opacity: 1; box-shadow: 0 2px 6px rgba(0,0,0,0.15); font-weight: 700; transform: scale(1.05); color: #3A4750; }
 
@@ -216,7 +216,7 @@
 
         @media (max-width: 768px) {
             main { padding-top: 4rem !important; }
-            .category-grid { grid-template-columns: repeat(3, 1fr); }
+            .category-grid { grid-template-columns: repeat(2, 1fr); }
             .modal-fixed-card { height: 90vh !important; max-height: 700px !important; }
             
             .fc .fc-toolbar-title { font-size: 1.1rem !important; }
@@ -240,17 +240,19 @@
 <body class="bg-morandi-white text-gray-700 antialiased">
 
 <div id="lock-screen" class="fixed inset-0 z-[99999] flex items-center justify-center" style="background: linear-gradient(135deg, #E2EBF0 0%, #E2E8E8 100%);">
-    <div class="bg-white rounded-[32px] shadow-2xl p-10 w-full max-w-[340px] flex flex-col items-center gap-6">
+    <form onsubmit="event.preventDefault(); checkPassword();" class="bg-white rounded-[32px] shadow-2xl p-10 w-full max-w-[340px] flex flex-col items-center gap-6">
+        <!-- 隱藏帳號欄位：讓瀏覽器把密碼綁定到固定帳號，才能更新而不是另存一筆 -->
+        <input type="text" name="username" value="ywc682868@gmail.com" autocomplete="username" readonly tabindex="-1" aria-hidden="true" style="display:none;">
         <div>
             <h1 class="text-2xl font-cursive text-morandi-dark-gray text-center">Ashley's Optimization</h1>
             <p class="text-xs text-gray-400 text-center mt-1 font-zh">請輸入密碼以繼續</p>
         </div>
         <div class="w-full">
-            <input type="password" id="lock-password" placeholder="密碼" class="custom-input text-center text-lg tracking-widest" onkeydown="if(event.key==='Enter') checkPassword()">
+            <input type="password" id="lock-password" name="password" autocomplete="current-password" placeholder="密碼" class="custom-input text-center text-lg tracking-widest">
         </div>
         <div id="lock-error" class="hidden text-xs text-red-400 font-zh">密碼錯誤，請再試一次</div>
-        <button onclick="checkPassword()" class="w-full py-3 rounded-full text-white font-cursive text-base shadow-sm hover:opacity-90 transition" style="background-color:#8DAAB9;">Enter</button>
-    </div>
+        <button type="submit" class="w-full py-3 rounded-full text-white font-cursive text-base shadow-sm hover:opacity-90 transition" style="background-color:#8DAAB9;">Enter</button>
+    </form>
 </div>
 
 <script>
@@ -263,12 +265,18 @@ function checkPassword() {
     firebase.auth().signInWithEmailAndPassword(LOGIN_EMAIL, passwordInput)
         .then((userCredential) => {
             // 登入成功由 onAuthStateChanged 處理 UI 隱藏與資料載入
+            document.getElementById('lock-error').classList.add('hidden');
+            // 只有密碼正確時，才主動請瀏覽器儲存／更新密碼（Chrome、Edge 支援）
+            if (window.PasswordCredential && navigator.credentials) {
+                navigator.credentials.store(new PasswordCredential({ id: LOGIN_EMAIL, password: passwordInput })).catch(() => {});
+            }
         })
         .catch((error) => {
             document.getElementById('lock-error').innerText = '登入失敗：密碼錯誤或無權限';
             document.getElementById('lock-error').classList.remove('hidden');
-            document.getElementById('lock-password').value = '';
+            // 選取錯誤的密碼，直接輸入即可覆蓋
             document.getElementById('lock-password').focus();
+            document.getElementById('lock-password').select();
         });
 }
 
@@ -450,20 +458,6 @@ firebase.auth().onAuthStateChanged((user) => {
                             <div class="bg-white border border-gray-100 p-4 rounded-xl shadow-sm">
                                 <h5 class="text-xs font-bold text-green-600 mb-3 flex items-center gap-1"><i class="fa-solid fa-arrow-trend-up"></i> Income</h5>
                                 
-                                <div class="flex justify-between items-center p-2 bg-gray-50/50 rounded mb-2 border border-gray-100">
-                                    <div class="flex flex-col">
-                                        <span class="text-sm font-bold text-gray-700">Tutor (Auto)</span>
-                                        <div class="flex items-center gap-2 mt-1">
-                                            <label class="text-[10px] text-gray-400">Rate $</label>
-                                            <input type="number" id="tutor-rate-input" onchange="saveTutorRate(this.value)" class="bg-white border border-gray-200 rounded px-1 w-16 text-[10px] outline-none h-4">
-                                        </div>
-                                    </div>
-                                    <div class="text-right">
-                                        <span id="tutor-auto-income" class="font-mono font-bold text-green-600">+$0</span>
-                                        <div id="tutor-hours-display" class="text-[10px] text-gray-400 font-mono">0 hrs</div>
-                                    </div>
-                                </div>
-                                
                                 <div id="income-list" class="space-y-1"></div>
                             </div>
 
@@ -636,15 +630,10 @@ firebase.auth().onAuthStateChanged((user) => {
                         <label class="text-lg font-bold text-morandi-dark-gray font-cursive">End Date</label>
                         <div class="flex items-center gap-2 w-full"><input type="date" id="inputEndDate" class="custom-input flex-[2] w-full"></div>
                     </div>
-                    <div id="work-hours-container" class="field-group" style="display:none;">
-                        <label class="text-lg font-bold text-morandi-dark-gray font-cursive">Work Hours</label>
-                        <input type="number" step="0.1" id="workHours" placeholder="Hours" class="custom-input">
-                    </div>
                 </div>
                 <div class="field-group">
                     <label class="text-lg font-bold text-morandi-dark-gray font-cursive">Category</label>
                     <div class="category-grid">
-                        <button onclick="setCategory('Tutor')" id="cat-Tutor" class="cat-btn" style="background-color:#E2EBF0;">Tutor</button>
                         <button onclick="setCategory('Work')" id="cat-Work" class="cat-btn" style="background-color:#E8D1D1;">Work</button>
                         <button onclick="setCategory('Exercise')" id="cat-Exercise" class="cat-btn" style="background-color:#D5E0D5;">Exercise</button>
                         <button onclick="setCategory('Travel')" id="cat-Travel" class="cat-btn" style="background-color:#EBE5D1;">Travel</button>
@@ -1410,7 +1399,7 @@ function initCalendars() {
         eventContent: (arg) => {
             let container = document.createElement('div');
             container.style.cssText = 'font-size:9.5px;padding:2px 4px;margin-bottom:2px;border-radius:4px;overflow:hidden;color:#444;box-shadow:1px 1px 3px rgba(0,0,0,0.08);display:flex;align-items:center;gap:4px;width:100%;';
-            const catMap = { Tutor:'#E2EBF0', Work:'#E8D1D1', Exercise:'#D5E0D5', Travel:'#EBE5D1', Personal:'#E5E5E5' };
+            const catMap = { Work:'#E8D1D1', Exercise:'#D5E0D5', Travel:'#EBE5D1', Personal:'#E5E5E5' };
             let bgColor = arg.event.extendedProps.bgColor || '#E5E5E5';
             if (arg.event.extendedProps.category && catMap[arg.event.extendedProps.category]) bgColor = catMap[arg.event.extendedProps.category];
             if (arg.event.extendedProps.isReading) {
@@ -2037,34 +2026,7 @@ function deleteWalletItem() {
 function prevBudgetMonth() { currentBudgetMonth--; if (currentBudgetMonth < 0) { currentBudgetMonth = 11; currentBudgetYear--; } renderTransactions(); }
 function nextBudgetMonth() { currentBudgetMonth++; if (currentBudgetMonth > 11) { currentBudgetMonth = 0; currentBudgetYear++; } renderTransactions(); }
 
-function saveTutorRate(val) {
-    let settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-    settings.tutorRate = parseFloat(val) || 0;
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); syncToCloud(); renderTransactions();
-}
-
-function renderTutorIncome() {
-    const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
-    const rate = settings.tutorRate || 0;
-    const rateInput = document.getElementById('tutor-rate-input');
-    if (rateInput && document.activeElement !== rateInput) rateInput.value = rate || '';
-    const events = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    let totalHours = 0;
-    events.forEach(ev => {
-        if (ev.extendedProps && ev.extendedProps.category === 'Tutor' && ev.start) {
-            const d = new Date(ev.start);
-            if (d.getMonth() === currentBudgetMonth && d.getFullYear() === currentBudgetYear)
-                totalHours += parseFloat(ev.extendedProps.workHours) || 0;
-        }
-    });
-    const autoIncome = totalHours * rate;
-    document.getElementById('tutor-auto-income').innerText  = '+$' + autoIncome.toLocaleString();
-    document.getElementById('tutor-hours-display').innerText = `${totalHours} hrs`;
-    return autoIncome;
-}
-
 function renderTransactions() {
-    const tutorIncome = renderTutorIncome();
     const trxs = JSON.parse(localStorage.getItem(TRX_KEY) || '[]')
         .filter(t => { if (!t.date) return false; const d = new Date(t.date); return d.getMonth() === currentBudgetMonth && d.getFullYear() === currentBudgetYear; })
         .sort((a,b) => new Date(b.date) - new Date(a.date));
@@ -2090,7 +2052,7 @@ function renderTransactions() {
     if (!hasInc) incList.innerHTML = '<div class="text-xs text-gray-400 p-2 text-center">No income records</div>';
     if (!hasExp) expList.innerHTML = '<div class="text-xs text-gray-400 p-2 text-center">No expenditure records</div>';
 
-    const totalIncome = manualIncome + tutorIncome;
+    const totalIncome = manualIncome;
     const balance     = totalIncome - totalExpense;
     const expPercent  = totalIncome > 0 ? Math.min(100, Math.round((totalExpense / (totalIncome + totalExpense)) * 100)) : (totalExpense > 0 ? 100 : 0);
     const pieChart    = document.getElementById('budget-pie-chart');
@@ -2177,13 +2139,13 @@ function openUnifiedModal(ev = null, clickedDateStr = null) {
                 document.getElementById('selectHour').value   = time[0];
                 document.getElementById('selectMinute').value = time[1];
             }
-            const cat = ev.extendedProps.category || 'Personal';
+            let cat = ev.extendedProps.category;
+            if (!['Work','Exercise','Travel','Personal'].includes(cat)) cat = 'Personal'; // 已移除的舊分類
             setCategory(cat);
             if (cat === 'Travel' && ev.end) {
                 let d = new Date(ev.end); d.setDate(d.getDate() - 1);
                 document.getElementById('inputEndDate').value = d.toISOString().split('T')[0];
             }
-            if (cat === 'Tutor') document.getElementById('workHours').value = ev.extendedProps.workHours || '';
         }
     } else {
         editingId = null; deleteBtn.classList.add('hidden');
@@ -2211,20 +2173,18 @@ function switchType(type, forceBookId = null) {
 
 function setCategory(cat) {
     currentCategory = cat;
-    ['Tutor','Work','Exercise','Travel','Personal'].forEach(c => {
+    ['Work','Exercise','Travel','Personal'].forEach(c => {
         const b = document.getElementById(`cat-${c}`); if (b) b.classList.toggle('selected', c === cat);
     });
     const startTimeBox       = document.getElementById('startTimeBox');
     const travelEndContainer = document.getElementById('travel-end-container');
-    const workHoursContainer = document.getElementById('work-hours-container');
     if (cat === 'Travel') {
         if (startTimeBox) startTimeBox.style.display = 'none';
-        travelEndContainer.style.display = 'flex'; workHoursContainer.style.display = 'none';
+        travelEndContainer.style.display = 'flex';
         document.getElementById('dateLabel').innerText = 'Start Date';
     } else {
         if (startTimeBox) startTimeBox.style.display = 'flex';
         travelEndContainer.style.display = 'none';
-        workHoursContainer.style.display = (cat === 'Tutor') ? 'flex' : 'none';
         document.getElementById('dateLabel').innerText = 'Date & Time';
     }
 }
@@ -2236,28 +2196,24 @@ function handleDelete() {
     if (mainCalendar) { mainCalendar.removeAllEvents(); mainCalendar.addEventSource(storage); }
     if (bwCalendar)   { bwCalendar.removeAllEvents();   bwCalendar.addEventSource(storage.filter(e => e.extendedProps && e.extendedProps.isReading)); }
     if (acadCalendar) { acadCalendar.removeAllEvents(); acadCalendar.addEventSource(storage); }
-    closeUnifiedModal(); renderStatsTable(); renderTutorIncome();
+    closeUnifiedModal(); renderStatsTable();
 }
 
 function handleSave() {
     const date = document.getElementById('inputDate').value; if (!date) return;
     const hour = document.getElementById('selectHour').value;
     const min  = document.getElementById('selectMinute').value;
-    let title, bgColor, startStr, endStr, priority = 1, isReading = false, cover = null, isAllDay = false, notes = '', whVal = '', activeBookId = null;
+    let title, bgColor, startStr, endStr, priority = 1, isReading = false, cover = null, isAllDay = false, notes = '', activeBookId = null;
 
     if (currentType === 'schedule') {
         const main = document.getElementById('inputMain').value; if (!main) return;
         notes = document.getElementById('inputNotes').value;
-        const colorMap = { Tutor:'#E2EBF0', Work:'#E8D1D1', Exercise:'#D5E0D5', Travel:'#EBE5D1', Personal:'#E5E5E5' };
+        const colorMap = { Work:'#E8D1D1', Exercise:'#D5E0D5', Travel:'#EBE5D1', Personal:'#E5E5E5' };
         bgColor = colorMap[currentCategory] || '#E5E5E5';
         if (currentCategory === 'Travel') {
             isAllDay = true; title = main; startStr = date;
             const ed = document.getElementById('inputEndDate').value;
             if (ed) { let d = new Date(ed); d.setDate(d.getDate() + 1); endStr = d.toISOString().split('T')[0]; }
-        } else if (currentCategory === 'Tutor') {
-            whVal = document.getElementById('workHours').value;
-            title = `${hour}:${min} ${main}${whVal ? ' (' + whVal + 'h)' : ''}`;
-            startStr = `${date}T${hour}:${min}:00`;
         } else {
             title    = `${hour}:${min} ${main}`;
             startStr = `${date}T${hour}:${min}:00`;
@@ -2275,9 +2231,10 @@ function handleSave() {
 
     const storage  = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
     const newId    = editingId || Date.now().toString();
+    const oldEv    = storage.find(e => String(e.id) === String(newId));
     const evData   = {
         id: String(newId), title, start: startStr, end: endStr, allDay: isAllDay,
-        extendedProps: { bgColor, priority, isReading, cover, bookId: activeBookId, category: currentCategory, originalTitle:(currentType==='schedule' ? document.getElementById('inputMain').value : ''), notes, workHours: whVal }
+        extendedProps: { bgColor, priority, isReading, cover, bookId: activeBookId, category: currentCategory, originalTitle:(currentType==='schedule' ? document.getElementById('inputMain').value : ''), notes, workHours: oldEv?.extendedProps?.workHours || '' }
     };
     const idx = storage.findIndex(e => String(e.id) === String(newId));
     if (idx > -1) storage[idx] = evData; else storage.push(evData);
@@ -2287,7 +2244,6 @@ function handleSave() {
     if (acadCalendar) { acadCalendar.removeAllEvents(); acadCalendar.addEventSource(storage); }
     closeUnifiedModal();
     if (isReading) renderStatsTable();
-    else if (currentCategory === 'Tutor') renderTutorIncome();
 }
 </script>
 </body>
