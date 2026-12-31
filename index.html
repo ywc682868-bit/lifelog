@@ -345,7 +345,14 @@ firebase.auth().onAuthStateChanged((user) => {
                                 <div id="bw-calendar" style="width:100%; height:480px; background:white;"></div>
                             </div>
                             <div class="bg-white p-5 rounded-[20px] shadow-sm shrink-0">
-                                <h3 class="text-lg font-bold text-morandi-dark-gray mb-4 font-zh">年度閱讀統計 <span id="yearly-total" class="text-sm font-normal text-gray-500"></span></h3>
+                                <div class="flex justify-between items-center gap-2 mb-4">
+                                    <h3 class="text-lg font-bold text-morandi-dark-gray font-zh">年度閱讀統計 <span id="yearly-total" class="text-sm font-normal text-gray-500 whitespace-nowrap"></span></h3>
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <button id="stats-prev-year" onclick="changeStatsYear(-1)" title="前一年" class="w-8 h-8 flex items-center justify-center bg-white border border-gray-200 text-gray-500 rounded hover:bg-gray-50 transition shadow-sm text-xs disabled:opacity-30"><i class="fa-solid fa-chevron-left"></i></button>
+                                        <span id="stats-year" class="text-sm font-bold text-morandi-dark-gray font-mono"></span>
+                                        <button id="stats-next-year" onclick="changeStatsYear(1)" title="後一年" class="w-8 h-8 flex items-center justify-center bg-white border border-gray-200 text-gray-500 rounded hover:bg-gray-50 transition shadow-sm text-xs disabled:opacity-30"><i class="fa-solid fa-chevron-right"></i></button>
+                                    </div>
+                                </div>
                                 <div id="monthly-stats-container" class="space-y-4"></div>
                             </div>
                         </div>
@@ -1755,11 +1762,20 @@ function addBookRow() {
     saveBooks(books); renderBooks();
 }
 
+let statsYear = null; // null = 今年（跨年後自動換到新的一年）
+function changeStatsYear(step) {
+    const thisYear = new Date().getFullYear();
+    const y = (statsYear || thisYear) + step;
+    statsYear = y === thisYear ? null : y;
+    renderMonthlyStats();
+}
+
 function renderMonthlyStats() {
     const books = loadBooks();
     const calEvents = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
     const currentYear = new Date().getFullYear();
-    let yearlyTotal = 0;
+    const shownYear = statsYear || currentYear;
+    let yearlyTotal = 0, firstYear = Math.min(currentYear, shownYear), lastYear = Math.max(currentYear, shownYear);
     const monthlyGroups = Array.from({length:12}, () => []);
 
     books.forEach(b => {
@@ -1773,11 +1789,17 @@ function renderMonthlyStats() {
         finalDateStr = finalDateStr || b.completedAt || b.logDate;
         if (finalDateStr) {
             const date = new Date(finalDateStr);
-            if (date.getFullYear() === currentYear) { monthlyGroups[date.getMonth()].push(b); yearlyTotal++; }
+            const y = date.getFullYear();
+            if (y < firstYear) firstYear = y;
+            if (y > lastYear) lastYear = y;
+            if (y === shownYear) { monthlyGroups[date.getMonth()].push(b); yearlyTotal++; }
         }
     });
 
     document.getElementById('yearly-total').innerText = `(共 ${yearlyTotal} 本)`;
+    document.getElementById('stats-year').innerText = shownYear;
+    document.getElementById('stats-prev-year').disabled = shownYear <= firstYear; // 最早可翻到有完成書籍的那一年
+    document.getElementById('stats-next-year').disabled = shownYear >= lastYear;
     const container = document.getElementById('monthly-stats-container');
     container.innerHTML = '';
     const monthNames = ["一月","二月","三月","四月","五月","六月","七月","八月","九月","十月","十一月","十二月"];
@@ -1792,7 +1814,7 @@ function renderMonthlyStats() {
         mDiv.innerHTML = `<div class="text-sm font-semibold text-morandi-dark-gray mb-2">${monthNames[index]} 閱讀 ${mBooks.length} 本</div><div class="flex flex-wrap gap-2">${coversHtml}</div>`;
         container.appendChild(mDiv);
     });
-    if (yearlyTotal === 0) container.innerHTML = '<div class="text-sm text-gray-400 italic">今年尚未完成任何書籍。繼續保持閱讀習慣！</div>';
+    if (yearlyTotal === 0) container.innerHTML = `<div class="text-sm text-gray-400 italic">${shownYear === currentYear ? '今年尚未完成任何書籍。繼續保持閱讀習慣！' : `${shownYear} 年沒有完成的書籍。`}</div>`;
 }
 
 // ── ToRead ────────────────────────────────────────────────────
