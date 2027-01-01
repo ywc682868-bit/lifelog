@@ -114,6 +114,9 @@
         .start-date-input { background: transparent; border: none; border-bottom: 1px dashed #DDDDDD; font-size: 0.75rem; color: #3A4750; outline: none; font-family: var(--font-zh); padding: 1px 4px; flex: 1; }
         .days-count { font-size: 12px; color: #AAAAAA; white-space: nowrap; }
 
+        .checkin-chip { font-size: 11px; line-height: 1; padding: 6px 10px; border-radius: 20px; border: 1px solid #CCCCCC; background: #fff; color: #999; white-space: nowrap; cursor: pointer; flex-shrink: 0; }
+        .checkin-chip.on { background: #7F9F9F; border-color: #7F9F9F; color: #fff; }
+
         .page-row { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; width: 100%; }
         .page-input-group { display: flex; align-items: center; gap: 5px; }
         .page-input { background: #EEEEEE; border: none; border-radius: 8px; padding: 4px 8px; width: 62px; font-size: 0.82rem; text-align: center; outline: none; font-family: var(--font-zh); color: #3A4750; height: 28px; box-sizing: border-box; }
@@ -229,6 +232,10 @@
             .calendar-scroll-wrapper { overflow: auto; width: 100%; height: 100%; -webkit-overflow-scrolling: touch; }
             #bw-tab-calendar .calendar-scroll-wrapper { height: 350px !important; min-height: 350px; flex-shrink: 0; }
 
+            .page-input, .page-total-input { width: 40px; padding-left: 1px; padding-right: 1px; }
+            .page-input-group { gap: 2px; }
+            .page-row { gap: 4px; }
+
             .bw-folder-tab { font-size: 0.8rem !important; padding: 4px 10px 4px 20px !important; height: 30px !important; min-width: 100px !important; }
             .bw-folder-tab.active { height: 36px !important; }
             .bw-tab-container { overflow-x: visible; }
@@ -319,6 +326,7 @@ firebase.auth().onAuthStateChanged((user) => {
             <li><button onclick="window.open('https://ywc682868-bit.github.io/tigps/', '_blank'); toggleSidebar();" class="w-full flex items-center gap-3 text-morandi-blue-dark hover:text-white text-left p-2 rounded-xl font-cursive text-base transition-colors"><i class="fa-solid fa-desktop text-xs"></i> TIGPS</button></li>
             <li><button onclick="showSection('academic'); toggleSidebar();" class="w-full flex items-center gap-3 text-morandi-blue-dark hover:text-white text-left p-2 rounded-xl font-cursive text-base transition-colors"><i class="fa-solid fa-building-columns text-xs"></i> Academic</button></li>
             <li><button onclick="showSection('finance'); toggleSidebar();" class="w-full flex items-center gap-3 text-morandi-blue-dark hover:text-white text-left p-2 rounded-xl font-cursive text-base transition-colors"><i class="fa-solid fa-wallet text-xs"></i> Finance</button></li>
+            <li><button onclick="showSection('health'); toggleSidebar();" class="w-full flex items-center gap-3 text-morandi-blue-dark hover:text-white text-left p-2 rounded-xl font-cursive text-base transition-colors"><i class="fa-solid fa-heart-pulse text-xs"></i> Health</button></li>
         </ul>
     </nav>
 
@@ -455,6 +463,32 @@ firebase.auth().onAuthStateChanged((user) => {
                         </div>
                     </div>
                     
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+                        <div class="bg-white border border-gray-100 p-4 rounded-xl shadow-sm">
+                            <div class="flex justify-between items-center mb-1">
+                                <h4 class="font-bold text-gray-700 text-sm">生活開銷</h4>
+                                <span id="living-total" class="font-mono font-bold text-sm text-morandi-dark-gray"></span>
+                            </div>
+                            <div id="living-payers" class="text-xs text-gray-400 mb-3"></div>
+                            <div id="category-list" class="space-y-2"></div>
+                        </div>
+                        <div class="bg-white border border-gray-100 p-4 rounded-xl shadow-sm">
+                            <h4 class="font-bold text-gray-700 text-sm mb-3">帶便當划算嗎？</h4>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div class="field-group">
+                                    <label class="text-xs text-gray-500">本月自煮幾份</label>
+                                    <input type="number" id="meal-portions" min="0" inputmode="numeric" class="custom-input" placeholder="例如 40" onchange="saveMealSetting('portions', this.value)">
+                                </div>
+                                <div class="field-group">
+                                    <label class="text-xs text-gray-500">外食一份多少錢</label>
+                                    <input type="number" id="meal-price" min="0" inputmode="numeric" class="custom-input" placeholder="例如 120" onchange="saveMealSetting('price', this.value)">
+                                </div>
+                            </div>
+                            <div id="meal-result" class="text-sm text-gray-600 mt-3 leading-relaxed"></div>
+                            <p class="text-xs text-gray-400 mt-2">一人吃一餐算一份，晚餐也要算；兩人各帶一個便當就是兩份。</p>
+                        </div>
+                    </div>
+
                     <div class="relative">
                         <div class="flex justify-between items-center mb-3">
                             <h4 class="font-bold text-gray-700 text-sm">Income & Expenditure</h4>
@@ -510,6 +544,37 @@ firebase.auth().onAuthStateChanged((user) => {
                     </div>
                 </div>
             </section>
+
+            <section id="health-section" class="hidden flex-1 bg-morandi-gray/5 p-4 rounded-[20px] border border-white/30 shadow-sm overflow-y-auto min-h-0">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4" style="padding-bottom:80px;">
+                    <div class="bg-white p-5 rounded-[20px] shadow-sm">
+                        <div class="flex justify-between items-center gap-2 mb-3">
+                            <h3 class="text-lg font-bold text-morandi-dark-gray font-zh">體重趨勢</h3>
+                            <button id="weight-range-btn" onclick="toggleWeightRange()" class="text-xs bg-morandi-blue-light text-morandi-dark-gray px-3 py-2 rounded-full hover:opacity-80 transition"></button>
+                        </div>
+                        <div class="flex items-center gap-2 mb-3">
+                            <input type="date" id="weight-date" class="custom-input" style="flex:1.4; min-width:0; margin-top:0;">
+                            <input type="number" id="weight-kg" step="0.1" min="20" max="300" inputmode="decimal" placeholder="公斤" class="custom-input" style="flex:1; min-width:0; margin-top:0;">
+                            <button onclick="saveWeight()" class="px-4 rounded-full bg-morandi-green-dark text-white font-bold text-sm hover:opacity-90 transition shadow-sm whitespace-nowrap" style="height:42px;">Save</button>
+                        </div>
+                        <div id="weight-summary" class="text-sm text-gray-600 mb-2"></div>
+                        <div id="weight-chart"></div>
+                        <div id="weight-list" class="mt-3"></div>
+                    </div>
+                    <div class="bg-white p-5 rounded-[20px] shadow-sm">
+                        <div class="flex justify-between items-center gap-2 mb-4">
+                            <h3 class="text-lg font-bold text-morandi-dark-gray font-zh">每月運動 <span id="exercise-total" class="text-sm font-normal text-gray-500 whitespace-nowrap"></span></h3>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <button id="ex-prev-year" onclick="changeExerciseYear(-1)" title="前一年" class="w-8 h-8 flex items-center justify-center bg-white border border-gray-200 text-gray-500 rounded hover:bg-gray-50 transition shadow-sm text-xs disabled:opacity-30"><i class="fa-solid fa-chevron-left"></i></button>
+                                <span id="ex-year" class="text-sm font-bold text-morandi-dark-gray font-mono"></span>
+                                <button id="ex-next-year" onclick="changeExerciseYear(1)" title="後一年" class="w-8 h-8 flex items-center justify-center bg-white border border-gray-200 text-gray-500 rounded hover:bg-gray-50 transition shadow-sm text-xs disabled:opacity-30"><i class="fa-solid fa-chevron-right"></i></button>
+                            </div>
+                        </div>
+                        <div id="exercise-chart"></div>
+                        <p class="text-xs text-gray-400 mt-3">行事曆裡分類為 Exercise 的行程會自動計入；還沒到的日期不算。</p>
+                    </div>
+                </div>
+            </section>
         </div>
     </main>
 </div>
@@ -555,11 +620,19 @@ firebase.auth().onAuthStateChanged((user) => {
         <div class="space-y-3">
             <div class="field-group">
                 <label class="text-xs font-bold text-morandi-dark-gray mb-1">名稱</label>
-                <input type="text" id="savings-name" class="custom-input h-[38px] text-sm mt-0 shadow-sm border border-gray-100" placeholder="例如：旅遊基金">
+                <input type="text" id="savings-name" class="custom-input h-[38px] text-sm mt-0 shadow-sm border border-gray-100" placeholder="例如：買房頭期款">
             </div>
             <div class="field-group">
                 <label class="text-xs font-bold text-morandi-dark-gray mb-1">目標金額 (NT$)</label>
                 <input type="number" id="savings-target" class="custom-input h-[38px] text-sm mt-0 shadow-sm border border-gray-100" placeholder="0">
+            </div>
+            <div class="field-group">
+                <label class="text-xs font-bold text-morandi-dark-gray mb-1">希望達成日期（可不填）</label>
+                <input type="date" id="savings-date" class="custom-input h-[38px] text-sm mt-0 shadow-sm border border-gray-100">
+            </div>
+            <div id="savings-current-row" class="field-group hidden">
+                <label class="text-xs font-bold text-morandi-dark-gray mb-1">目前已存 (NT$，提領或打錯時直接修改)</label>
+                <input type="number" id="savings-current" min="0" class="custom-input h-[38px] text-sm mt-0 shadow-sm border border-gray-100" placeholder="0">
             </div>
             <div id="savings-add-amount-row" class="field-group hidden">
                 <label class="text-xs font-bold text-morandi-dark-gray mb-1">新增儲蓄金額 (NT$)</label>
@@ -579,9 +652,20 @@ firebase.auth().onAuthStateChanged((user) => {
         <div class="space-y-3">
             <div class="field-group">
                 <label class="text-xs font-bold text-morandi-dark-gray mb-1">Type</label>
-                <select id="trx-type" class="custom-input h-[38px] text-sm mt-0 appearance-none bg-white shadow-sm border border-gray-100">
+                <select id="trx-type" onchange="fillTrxCategories()" class="custom-input h-[38px] text-sm mt-0 appearance-none bg-white shadow-sm border border-gray-100">
                     <option value="income">Income</option>
                     <option value="expense">Expenditure</option>
+                </select>
+            </div>
+            <div class="field-group">
+                <label class="text-xs font-bold text-morandi-dark-gray mb-1">Category</label>
+                <select id="trx-category" class="custom-input h-[38px] text-sm mt-0 appearance-none bg-white shadow-sm border border-gray-100"></select>
+            </div>
+            <div class="field-group">
+                <label id="trx-payer-label" class="text-xs font-bold text-morandi-dark-gray mb-1">Paid by</label>
+                <select id="trx-payer" class="custom-input h-[38px] text-sm mt-0 appearance-none bg-white shadow-sm border border-gray-100">
+                    <option value="我">我</option>
+                    <option value="男友">男友</option>
                 </select>
             </div>
             <div class="field-group">
@@ -793,6 +877,7 @@ const TRX_KEY      = 'ashley_trx_v1';
 const SETTINGS_KEY = 'ashley_settings_v1';
 const INVEST_KEY   = 'ashley_invest_v1';
 const SAVINGS_KEY  = 'ashley_savings_v1';
+const WEIGHT_KEY   = 'ashley_weight_v1';
 const DB_NODE      = 'ashley_private_db_2026';
 
 let mainCalendar, bwCalendar, acadCalendar;
@@ -800,7 +885,8 @@ let currentType = 'schedule', currentCategory = 'Personal', editingId = null;
 let isDataLoaded = false;
 let isCloudLoaded = false; // 是否已成功讀到雲端資料
 let editingTrxId = null;
-let lastEditedBookId = null;
+let readingDraft = null;          // 正在編輯的那筆閱讀打卡（頁數、日期以當天為準）
+let checkinBooks = new Set();     // 這次要打卡的書籍 id
 let currentBudgetMonth = new Date().getMonth();
 let currentBudgetYear  = new Date().getFullYear();
 
@@ -826,7 +912,7 @@ const ALIVE_KEY   = 'ashley_alive_v1';
 localStorage.setItem(ALIVE_KEY, '1');
 const SYNC_FIELDS = {
     events: STORAGE_KEY, books: BOOKS_KEY, lit: ACAD_LIT_KEY, pub: ACAD_PUB_KEY, wallet: WALLET_KEY,
-    trx: TRX_KEY, settings: SETTINGS_KEY, invest: INVEST_KEY, savings: SAVINGS_KEY
+    trx: TRX_KEY, settings: SETTINGS_KEY, invest: INVEST_KEY, savings: SAVINGS_KEY, weight: WEIGHT_KEY
 };
 const emptyOf   = (field) => field === 'settings' ? '{}' : '[]';
 const readLocal = (field) => localStorage.getItem(SYNC_FIELDS[field]) || emptyOf(field);
@@ -938,6 +1024,39 @@ function flushPending() {
     });
 }
 
+// 打卡紀錄不重複存封面：書籍裡已有封面的，顯示時再去書籍資料找
+function slimEvents(eventsText, booksText) {
+    try {
+        const hasCover = new Set(JSON.parse(booksText || '[]').filter(b => b.cover).map(b => String(b.id)));
+        let changed = false;
+        const list = JSON.parse(eventsText).map(e => {
+            const p = e.extendedProps;
+            if (!p || !p.cover || !hasCover.has(String(p.bookId))) return e;
+            changed = true;
+            const { cover, ...rest } = p;
+            return { ...e, extendedProps: rest };
+        });
+        return changed ? JSON.stringify(list) : eventsText;
+    } catch(e) { console.error(e); return eventsText; }
+}
+
+let bookCovers = null; // 書籍 id → 封面，書籍資料有變動時重建
+function coverOf(props) {
+    if (!bookCovers) bookCovers = new Map(loadBooks().map(b => [String(b.id), b.cover]));
+    return bookCovers.get(String(props.bookId)) || props.cover || null;
+}
+
+// 手機空間不足時，明確告知沒有存成功
+let storageAlertAt = 0;
+function warnIfStorageFull(err) {
+    if (!err || err.name !== 'QuotaExceededError' || Date.now() - storageAlertAt < 60000) return;
+    storageAlertAt = Date.now();
+    setCloudStatus('error');
+    alert('這台裝置的儲存空間已滿，剛才的內容沒有存成功。');
+}
+window.addEventListener('error', e => warnIfStorageFull(e.error));
+window.addEventListener('unhandledrejection', e => warnIfStorageFull(e.reason));
+
 function setCloudStatus(state) {
     const el = document.getElementById('cloud-status');
     if (!el) return;
@@ -955,15 +1074,20 @@ function setCloudStatus(state) {
 function applyCloudData(data) {
     // ★ 雲端沒有的欄位不覆蓋本機；尚未上傳的改動會保留
     data = data || {};
+    let slimmed = false;
     Object.keys(SYNC_FIELDS).forEach(field => {
         if (data[field] === undefined) { syncBase[field] = emptyOf(field); return; } // 下次儲存時整份補傳
         let text = data[field] || emptyOf(field);
         if (pendingChanges[field]) {
             try { text = JSON.stringify(mergeChanges(field, text, pendingChanges[field])); } catch(e) { console.error(e); return; }
         }
-        localStorage.setItem(SYNC_FIELDS[field], text);
+        const stored = field === 'events' ? slimEvents(text, data.books || readLocal('books')) : text;
+        if (stored !== text) slimmed = true;
+        localStorage.setItem(SYNC_FIELDS[field], stored);
         syncBase[field] = text;
     });
+    bookCovers = null;
+    if (slimmed) syncToCloud(); // 把瘦身後的打卡紀錄寫回雲端
 }
 
 function initUI() {
@@ -1019,7 +1143,7 @@ function listenToCloud() {
 // 這台裝置的資料明顯比雲端多時（例如雲端被清空），先詢問，不直接覆蓋
 function offerRescue(cloud) {
     cloud = cloud || {};
-    const names = { events:'行程', books:'書籍', lit:'文獻', pub:'投稿', trx:'記帳', invest:'投資', savings:'儲蓄目標', wallet:'錢包' };
+    const names = { events:'行程', books:'書籍', lit:'文獻', pub:'投稿', trx:'記帳', invest:'投資', savings:'儲蓄目標', weight:'體重', wallet:'錢包' };
     const found = {}; let total = 0, missing = 0;
     try {
         Object.keys(names).forEach(field => {
@@ -1058,7 +1182,7 @@ function refreshAllUI() {
     if (acadCalendar) { acadCalendar.removeAllEvents(); acadCalendar.addEventSource(storage); }
     renderBooks(); renderMonthlyStats(); renderToRead(); renderStatsTable();
     renderLitGrid(); renderPubTable(); renderWallet(); renderTransactions();
-    renderSavings(); renderInvest();
+    renderSavings(); renderInvest(); renderHealth();
 }
 
 function forceSyncPull(silent = false, retryCount = 0) {
@@ -1112,7 +1236,7 @@ function toggleSidebar() {
 
 // ── UI NAVIGATION ─────────────────────────────────────────────
 function showSection(id) {
-    ['main','bookworm','academic','finance'].forEach(s =>
+    ['main','bookworm','academic','finance','health'].forEach(s =>
         document.getElementById(`${s}-section`).classList.add('hidden'));
     if (id === 'main') {
         document.getElementById('main-section').classList.remove('hidden');
@@ -1126,6 +1250,11 @@ function showSection(id) {
     } else if (id === 'finance') {
         document.getElementById('finance-section').classList.remove('hidden');
         switchFinTab('wallet');
+    } else if (id === 'health') {
+        document.getElementById('health-section').classList.remove('hidden');
+        document.getElementById('weight-date').value = today();
+        document.getElementById('weight-kg').value = '';
+        renderHealth();
     }
 }
 
@@ -1153,12 +1282,7 @@ function switchBwTab(tab) {
         datesSet: updateYearDisplay,
                     titleFormat: { month: 'long' },
                     eventOrder: 'priority,start',
-                    dayCellContent: (arg) => {
-                        const dateStr = arg.date.toLocaleDateString('en-CA');
-                        const special = TAIWAN_SPECIAL_DAYS.find(d => d.date === dateStr);
-                        const labelHtml = special ? `<span class="special-label ${special.type === 'holiday' ? 'label-holiday' : 'label-solar'}">${special.title}</span>` : `<span></span>`;
-                        return { html: `${labelHtml}<a class="fc-daygrid-day-number">${arg.dayNumberText.replace('日','')}</a>` };
-                    },
+                    dayCellContent: dayCellHtml,
                     events: readingEvts,
                     eventContent: mainCalendar ? mainCalendar.getOption('eventContent') : undefined,
                     eventClick: (info) => openUnifiedModal(info.event)
@@ -1210,14 +1334,19 @@ function openSavingsModal(id = null) {
         if (item) {
             document.getElementById('savings-name').value   = item.name;
             document.getElementById('savings-target').value = item.target;
+            document.getElementById('savings-date').value = item.targetDate || '';
+            document.getElementById('savings-current').value = item.current || 0;
         }
         delBtn.classList.remove('hidden');
         addRow.classList.remove('hidden');
+        document.getElementById('savings-current-row').classList.remove('hidden');
     } else {
         document.getElementById('savings-name').value   = '';
         document.getElementById('savings-target').value = '';
+        document.getElementById('savings-date').value   = '';
         delBtn.classList.add('hidden');
         addRow.classList.add('hidden');
+        document.getElementById('savings-current-row').classList.add('hidden');
     }
     document.getElementById('savingsModal').classList.remove('hidden');
 }
@@ -1227,6 +1356,7 @@ function closeSavingsModal() { document.getElementById('savingsModal').classList
 function saveSavings() {
     const name   = document.getElementById('savings-name').value.trim();
     const target = parseFloat(document.getElementById('savings-target').value) || 0;
+    const targetDate = document.getElementById('savings-date').value;
     const add    = parseFloat(document.getElementById('savings-add-amount').value) || 0;
     if (!name) return;
     let items = JSON.parse(localStorage.getItem(SAVINGS_KEY) || '[]');
@@ -1235,17 +1365,19 @@ function saveSavings() {
         if (idx > -1) {
             items[idx].name   = name;
             items[idx].target = target;
-            if (add > 0) items[idx].current = (items[idx].current || 0) + add;
+            items[idx].targetDate = targetDate;
+            const current = parseFloat(document.getElementById('savings-current').value) || 0;
+            items[idx].current = Math.max(0, current + add);
         }
     } else {
-        items.push({ id: 'sv_' + Date.now(), name, target, current: 0 });
+        items.push({ id: 'sv_' + Date.now(), name, target, targetDate, current: 0 });
     }
     localStorage.setItem(SAVINGS_KEY, JSON.stringify(items)); syncToCloud();
     closeSavingsModal(); renderSavings();
 }
 
 function deleteSavings() {
-    if (!editingSavingsId) return;
+    if (!editingSavingsId || !confirm('確定要刪除這個儲蓄目標嗎？')) return;
     let items = JSON.parse(localStorage.getItem(SAVINGS_KEY) || '[]').filter(s => s.id !== editingSavingsId);
     localStorage.setItem(SAVINGS_KEY, JSON.stringify(items)); syncToCloud();
     closeSavingsModal(); renderSavings();
@@ -1260,6 +1392,13 @@ function renderSavings() {
     el.innerHTML = items.map((s, i) => {
         const pct = s.target > 0 ? Math.min(100, Math.round((s.current || 0) / s.target * 100)) : 0;
         const color = colors[i % colors.length];
+        const left = Math.max(0, s.target - (s.current || 0));
+        let plan = '';
+        if (s.targetDate && left > 0) {
+            const [y, m] = s.targetDate.split('-').map(Number), now = new Date();
+            const months = (y - now.getFullYear()) * 12 + (m - 1 - now.getMonth());
+            plan = s.targetDate < today() ? `目標日期已過，還差 ${fmtMoney(left)}` : `還差 ${fmtMoney(left)}，到 ${y}/${m} 前每月約需存 ${fmtMoney(Math.ceil(left / Math.max(1, months)))}`;
+        }
         return `<div class="mb-3">
             <div class="flex justify-between items-center text-xs mb-1">
                 <span class="font-bold text-gray-600">${s.name}</span>
@@ -1269,6 +1408,7 @@ function renderSavings() {
                 </div>
             </div>
             <div class="w-full bg-gray-200 rounded-full h-2"><div class="h-2 rounded-full transition-all" style="width:${pct}%;background:${color}"></div></div>
+            ${plan ? `<div class="text-xs text-gray-500 mt-1">${plan}</div>` : ''}
         </div>`;
     }).join('');
 }
@@ -1325,7 +1465,7 @@ function saveInvest() {
 }
 
 function deleteInvest() {
-    if (!editingInvestId) return;
+    if (!editingInvestId || !confirm('確定要刪除這筆投資嗎？')) return;
     let items = JSON.parse(localStorage.getItem(INVEST_KEY) || '[]').filter(x => x.id !== editingInvestId);
     localStorage.setItem(INVEST_KEY, JSON.stringify(items)); syncToCloud();
     closeInvestModal(); renderInvest();
@@ -1397,8 +1537,10 @@ function renderInvest() {
     const sumEl  = document.getElementById('invest-summary');
     const lastEl = document.getElementById('invest-last-update');
     if (!tbody) return;
+    tbody.closest('table').querySelector('tfoot')?.remove(); // 先清掉舊的總計
     if (items.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-gray-400 text-xs py-4">尚無投資紀錄，點擊 ＋ 新增</td></tr>';
+        if (lastEl) lastEl.innerHTML = '';
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-gray-400 text-xs py-4">尚無投資紀錄，點擊 ＋ 新增</td></tr>';
         if (sumEl) sumEl.innerHTML = '';
         return;
     }
@@ -1432,8 +1574,6 @@ function renderInvest() {
         <td></td>
     </tr>`;
     const table = tbody.closest('table');
-    const existingTfoot = table.querySelector('tfoot');
-    if (existingTfoot) existingTfoot.remove();
     table.appendChild(tfoot);
     if (sumEl) sumEl.innerHTML = '';
     if (lastEl) {
@@ -1543,7 +1683,7 @@ async function fetchTaiwanHolidays(year) {
     try {
         // 使用政府開放資料平台的行政院人事行政總處行事曆
         const url = `https://data.ntpc.gov.tw/api/datasets/308dcd75-6434-45bc-a95f-584da4fed251/json?size=500&page=0`;
-        const res = await fetch(url);
+        const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
         const raw = await res.json();
         // 過濾出指定年份的假日
         const holidays = raw
@@ -1566,14 +1706,28 @@ async function loadAllHolidays() {
     // 清除舊快取，確保使用最新內建資料
     localStorage.removeItem(`tw_holidays_${year}`);
     localStorage.removeItem(`tw_holidays_${year + 1}`);
-    const holidays = (await Promise.all([year - 1, year, year + 1].map(fetchTaiwanHolidays))).flat();
-    // 合併節氣和假日，避免重複
-    TAIWAN_SPECIAL_DAYS = [
-        ...holidays, // 同一天以國定假日優先
-        ...SOLAR_TERMS.filter(s => !holidays.find(h => h.date === s.date)).map(s => ({ ...s, type: 'solar' }))
-    ];
-    // 更新所有行事曆
-    if (mainCalendar) { mainCalendar.removeAllEvents(); const ev = JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]'); mainCalendar.addEventSource(ev); mainCalendar.render(); }
+    // 各年份分開處理：內建的年份立刻顯示，不等需要上網查的年份
+    const lists = {};
+    await Promise.all([year - 1, year, year + 1].map(async y => {
+        lists[y] = await fetchTaiwanHolidays(y);
+        if (!lists[y].length) return;
+        const holidays = Object.values(lists).flat();
+        // 合併節氣和假日，同一天以國定假日優先
+        TAIWAN_SPECIAL_DAYS = [
+            ...holidays,
+            ...SOLAR_TERMS.filter(s => !holidays.find(h => h.date === s.date)).map(s => ({ ...s, type: 'solar' }))
+        ];
+        // 換一個新的函式，行事曆才會重畫日期格
+        [mainCalendar, acadCalendar, bwCalendar].forEach(cal => {
+            if (cal) cal.setOption('dayCellContent', arg => dayCellHtml(arg));
+        });
+    }));
+}
+
+function dayCellHtml(arg) {
+    const special = TAIWAN_SPECIAL_DAYS.find(d => d.date === localDateStr(arg.date));
+    const labelHtml = special ? `<span class="special-label ${special.type === 'holiday' ? 'label-holiday' : 'label-solar'}">${special.title}</span>` : `<span></span>`;
+    return { html: `${labelHtml}<a class="fc-daygrid-day-number">${arg.dayNumberText.replace('日','')}</a>` };
 }
 
 // 年份跟著目前顯示的月份
@@ -1592,12 +1746,7 @@ function initCalendars() {
         titleFormat: { month: 'long' },
         eventOrder: 'priority,start',
         dateClick: (info) => openUnifiedModal(null, info.dateStr),
-        dayCellContent: (arg) => {
-            const dateStr = arg.date.toLocaleDateString('en-CA');
-            const special = TAIWAN_SPECIAL_DAYS.find(d => d.date === dateStr);
-            const labelHtml = special ? `<span class="special-label ${special.type === 'holiday' ? 'label-holiday' : 'label-solar'}">${special.title}</span>` : `<span></span>`;
-            return { html: `${labelHtml}<a class="fc-daygrid-day-number">${arg.dayNumberText.replace('日','')}</a>` };
-        },
+        dayCellContent: dayCellHtml,
         events: userEvents,
         eventContent: (arg) => {
             let container = document.createElement('div');
@@ -1607,9 +1756,10 @@ function initCalendars() {
             if (arg.event.extendedProps.category && catMap[arg.event.extendedProps.category]) bgColor = catMap[arg.event.extendedProps.category];
             if (arg.event.extendedProps.isReading) {
                 container.style.backgroundColor = '#E4E1F2';
-                if (arg.event.extendedProps.cover) {
+                const cover = coverOf(arg.event.extendedProps);
+                if (cover) {
                     const img = document.createElement('img');
-                    img.src = arg.event.extendedProps.cover;
+                    img.src = cover;
                     img.style.cssText = 'width:18px;height:24px;object-fit:cover;border-radius:2px;box-shadow:0 1px 2px rgba(0,0,0,0.2)';
                     container.appendChild(img);
                 }
@@ -1639,21 +1789,33 @@ function initCalendars() {
 
 // ── BOOKS ─────────────────────────────────────────────────────
 function loadBooks() { return JSON.parse(localStorage.getItem(BOOKS_KEY) || '[]'); }
-function saveBooks(b) { localStorage.setItem(BOOKS_KEY, JSON.stringify(b)); syncToCloud(); }
+function saveBooks(b) { localStorage.setItem(BOOKS_KEY, JSON.stringify(b)); bookCovers = null; syncToCloud(); }
 
-function renderBooks(forceBookId = null) {
+function renderBooks() {
     const books = loadBooks();
     const container = document.getElementById('books-container');
     container.innerHTML = '';
-    let active = books.filter(b => (!b.done && !b.isToRead) || (forceBookId && String(b.id) === String(forceBookId)));
+    if (readingDraft) { // 編輯舊打卡：只顯示那本書，並帶入當天的頁數與日期
+        const d = readingDraft;
+        const book = books.find(b => String(b.id) === d.bookId) || { id: d.bookId, title: d.title, totalPages: d.total, done:false, cover: d.cover };
+        renderBookRow(container, { ...book, currentPage: d.page, logDate: d.date }, false);
+        return;
+    }
+    const active = books.filter(b => (!b.done && !b.isToRead) || checkinBooks.has(String(b.id)));
     if (active.length === 0) {
-        renderBookRow(container, { id: 'new_' + Date.now(), title:'', currentPage:0, totalPages:0, logDate:today(), done:false, cover:null, readHours:0, isToRead:false }, true);
+        renderBookRow(container, { id: 'new_' + Date.now(), title:'', currentPage:0, totalPages:0, logDate:today(), done:false, cover:null, readHours:0, isToRead:false }, false);
     } else {
-        active.forEach(b => renderBookRow(container, b, false));
+        active.forEach(b => renderBookRow(container, b, active.length > 1));
     }
 }
 
-function renderBookRow(container, book, isTemp) {
+function toggleCheckin(btn) {
+    const id = String(btn.closest('.book-row').dataset.id);
+    if (checkinBooks.has(id)) checkinBooks.delete(id); else checkinBooks.add(id);
+    btn.classList.toggle('on', checkinBooks.has(id));
+}
+
+function renderBookRow(container, book, showCheckin) {
     const events    = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
     const bookEvts  = events.filter(e => e.extendedProps && e.extendedProps.isReading && String(e.extendedProps.bookId) === String(book.id));
     let actualStartDate = null, actualEndDate = null;
@@ -1679,6 +1841,7 @@ function renderBookRow(container, book, isTemp) {
         <div class="book-main-info">
             <div class="book-title-line">
                 <input class="book-title-input" type="text" placeholder="Book Title" value="${escHtml(book.title)}" onchange="updateField(this,'title')" />
+                ${showCheckin ? `<button type="button" class="checkin-chip ${checkinBooks.has(String(book.id)) ? 'on' : ''}" onclick="toggleCheckin(this)" title="選擇這次要打卡的書">打卡</button>` : ''}
             </div>
             <div class="book-start-row">
                 <input type="date" class="start-date-input" value="${book.logDate || actualStartDate || today()}" onchange="updateField(this,'logDate')" />
@@ -1713,7 +1876,6 @@ function handleCoverUpload(input) {
             preview.innerHTML = `<img src="${compressed}"><input type="file" class="hidden" accept="image/*" onchange="handleCoverUpload(this)">`;
             const { books, book } = getOrCreateBook(row);
             book.cover = compressed;
-            lastEditedBookId = book.id;
             saveBooks(books);
         });
     };
@@ -1725,20 +1887,38 @@ function getOrCreateBook(row) {
     const rawId = row.dataset.id;
     let book = books.find(b => String(b.id) === String(rawId));
     if (!book) {
-        book = { id: rawId, title:'', currentPage:0, totalPages:0, logDate:today(), done:false, cover:null, readHours:0, isToRead:false };
+        const d = readingDraft || { title:'', page:0, total:0, date:today(), cover:null };
+        book = { id: rawId, title:d.title, currentPage:d.page, totalPages:d.total, logDate:d.date, done:false, cover:d.cover, readHours:0, isToRead:false };
         books.push(book);
         saveBooks(books);
+    }
+    if (!readingDraft) { // 有更新的書自動列入這次打卡
+        checkinBooks.add(String(book.id));
+        const chip = row.querySelector('.checkin-chip');
+        if (chip) chip.classList.add('on');
     }
     return { books, book };
 }
 
 function updateField(el, field) {
     const row = el.closest('.book-row');
-    const { books, book } = getOrCreateBook(row);
-    book[field] = (field === 'title' || field === 'logDate') ? el.value : (parseInt(el.value) || 0);
-    lastEditedBookId = book.id;
-    saveBooks(books);
-    const pct = book.totalPages > 0 ? Math.min(100, Math.round((book.currentPage / book.totalPages) * 100)) : 0;
+    const value = (field === 'title' || field === 'logDate') ? el.value : (parseInt(el.value) || 0);
+    const draftKey = { currentPage:'page', logDate:'date', title:'title', totalPages:'total' }[field];
+    let page, total;
+    if (readingDraft) {
+        // 編輯舊打卡時，頁數與日期先放在草稿，按下 Keep it 才儲存，不動到目前進度
+        if (value || field !== 'logDate') readingDraft[draftKey] = value;
+        if (field === 'currentPage') readingDraft.pageChanged = true;
+        const books = loadBooks(), book = books.find(b => String(b.id) === readingDraft.bookId);
+        if (book && (field === 'title' || field === 'totalPages')) { book[field] = value; saveBooks(books); }
+        page = readingDraft.page; total = book ? book.totalPages : readingDraft.total;
+    } else {
+        const { books, book } = getOrCreateBook(row);
+        book[field] = value;
+        saveBooks(books);
+        page = book.currentPage; total = book.totalPages;
+    }
+    const pct = total > 0 ? Math.min(100, Math.round((page / total) * 100)) : 0;
     const fill = row.querySelector('.progress-bar-fill');
     if (fill) fill.style.width = pct + '%';
     const chip = row.querySelector('.pct');
@@ -1751,7 +1931,6 @@ function toggleDone(el) {
     book.done = el.checked;
     const dateInput = row.querySelector('.start-date-input').value;
     book.completedAt = book.done ? new Date(dateInput || today()).toISOString() : null;
-    lastEditedBookId = book.id;
     saveBooks(books);
     renderMonthlyStats(); renderStatsTable();
 }
@@ -2083,6 +2262,7 @@ function saveLitPaper() {
     document.getElementById('litModal').classList.add('hidden'); renderLitGrid();
 }
 function deleteLit(id) {
+    if (!confirm('確定要刪除這篇文獻嗎？')) return;
     let papers = JSON.parse(localStorage.getItem(ACAD_LIT_KEY) || '[]').filter(p => p.id !== id);
     localStorage.setItem(ACAD_LIT_KEY, JSON.stringify(papers)); syncToCloud(); renderLitGrid();
 }
@@ -2098,7 +2278,7 @@ function renderPubTable() {
                 <option ${s.status==='Major Revision'?'selected':''}>Major Revision</option>
                 <option ${s.status==='Accepted'?'selected':''}>Accepted</option>
             </select></td>
-            <td class="text-xs text-gray-400 font-cursive text-base">${s.deadline || '-'}</td>
+            <td><input type="date" value="${escHtml(s.deadline)}" onchange="updatePubDeadline('${s.id}', this.value)" class="text-xs text-gray-500 bg-gray-50 border border-gray-100 rounded px-2 py-1 outline-none" style="min-width:130px;"></td>
             <td><button onclick="deletePub('${s.id}')" class="text-gray-300 hover:text-red-400 px-2"><i class="fa-solid fa-trash-can text-xs"></i></button></td>
         </tr>`).join('');
 }
@@ -2106,7 +2286,7 @@ function addSubmissionRow() {
     const title = prompt("Enter Manuscript Title:"); if (!title) return;
     const journal = prompt("Enter Target Journal:");
     const subs = JSON.parse(localStorage.getItem(ACAD_PUB_KEY) || '[]');
-    subs.push({ id:Date.now().toString(), title, journal, status:'Drafting', deadline:today() });
+    subs.push({ id:Date.now().toString(), title, journal, status:'Drafting', deadline:'' });
     localStorage.setItem(ACAD_PUB_KEY, JSON.stringify(subs)); syncToCloud(); renderPubTable();
 }
 function updatePubStatus(id, val) {
@@ -2114,7 +2294,13 @@ function updatePubStatus(id, val) {
     const s = subs.find(x => x.id === id); if (s) s.status = val;
     localStorage.setItem(ACAD_PUB_KEY, JSON.stringify(subs)); syncToCloud();
 }
+function updatePubDeadline(id, val) {
+    const subs = JSON.parse(localStorage.getItem(ACAD_PUB_KEY) || '[]');
+    const s = subs.find(x => x.id === id); if (s) s.deadline = val;
+    localStorage.setItem(ACAD_PUB_KEY, JSON.stringify(subs)); syncToCloud();
+}
 function deletePub(id) {
+    if (!confirm('確定要刪除這筆投稿紀錄嗎？')) return;
     let subs = JSON.parse(localStorage.getItem(ACAD_PUB_KEY) || '[]').filter(x => x.id !== id);
     localStorage.setItem(ACAD_PUB_KEY, JSON.stringify(subs)); syncToCloud(); renderPubTable();
 }
@@ -2253,10 +2439,72 @@ function deleteWalletItem() {
 function prevBudgetMonth() { currentBudgetMonth--; if (currentBudgetMonth < 0) { currentBudgetMonth = 11; currentBudgetYear--; } renderTransactions(); }
 function nextBudgetMonth() { currentBudgetMonth++; if (currentBudgetMonth > 11) { currentBudgetMonth = 0; currentBudgetYear++; } renderTransactions(); }
 
+const TRX_CATEGORIES = {
+    expense: ['食材','外食','居住','水電網路','交通','日用品','服飾美容','娛樂旅遊','運動','醫療保險','雜貨店','其他'],
+    income:  ['薪水','雜貨店','副業','其他']
+};
+const SHOP_CATEGORY = '雜貨店'; // 代購進貨，不算生活開銷
+
+function fillTrxCategories(selected = '') {
+    const list = TRX_CATEGORIES[document.getElementById('trx-type').value];
+    document.getElementById('trx-category').innerHTML = '<option value="">未分類</option>' + list.map(c => `<option value="${c}">${c}</option>`).join('');
+    document.getElementById('trx-category').value = list.includes(selected) ? selected : '';
+    document.getElementById('trx-payer-label').innerText = document.getElementById('trx-type').value === 'income' ? 'Received by' : 'Paid by';
+}
+
+const fmtMoney = (n) => '$' + Math.round(n).toLocaleString();
+const mealKey  = (y, m) => `meal_${y}-${String(m + 1).padStart(2,'0')}`;
+
+// 外食價格沿用最近一次填過的月份，份數則每月重新填
+function getMealSetting() {
+    const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    const key = mealKey(currentBudgetYear, currentBudgetMonth);
+    const cur = settings[key] || {};
+    const prev = Object.keys(settings).filter(k => k.startsWith('meal_') && k < key && settings[k].price).sort().pop();
+    return { portions: cur.portions || 0, price: cur.price || (prev ? settings[prev].price : 0) };
+}
+
+function saveMealSetting(field, value) {
+    const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    settings[mealKey(currentBudgetYear, currentBudgetMonth)] = { ...getMealSetting(), [field]: Math.max(0, parseFloat(value) || 0) };
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); syncToCloud();
+    renderTransactions();
+}
+
+function renderLiving(trxs) {
+    const living = trxs.filter(t => t.type !== 'income' && t.category !== SHOP_CATEGORY);
+    const sumBy = (key) => living.reduce((m, t) => { const k = key(t); m[k] = (m[k] || 0) + (parseFloat(t.amount) || 0); return m; }, {});
+    const byCat = sumBy(t => t.category || '未分類'), byPayer = sumBy(t => t.payer || '我');
+    const total = Object.values(byCat).reduce((a, b) => a + b, 0);
+    document.getElementById('living-total').innerText = fmtMoney(total);
+    document.getElementById('living-payers').innerText = `我付 ${fmtMoney(byPayer['我'] || 0)}・男友付 ${fmtMoney(byPayer['男友'] || 0)}・不含雜貨店`;
+    document.getElementById('category-list').innerHTML = Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([name, amount]) => {
+        const pct = total > 0 ? Math.round(amount / total * 100) : 0;
+        return `<div>
+            <div class="flex justify-between text-xs mb-1"><span class="text-gray-600">${escHtml(name)}</span><span class="font-mono text-gray-500">${fmtMoney(amount)}（${pct}%）</span></div>
+            <div class="w-full bg-gray-100 rounded-full h-1.5"><div class="h-1.5 rounded-full" style="width:${pct}%;background:#8DAAB9"></div></div>
+        </div>`;
+    }).join('') || '<div class="text-xs text-gray-400 text-center py-2">這個月還沒有支出紀錄</div>';
+
+    const meal = getMealSetting(), groceries = byCat['食材'] || 0;
+    document.getElementById('meal-portions').value = meal.portions || '';
+    document.getElementById('meal-price').value    = meal.price || '';
+    let msg;
+    if (!groceries) msg = '先記下這個月的「食材」支出，就能算出每份成本。';
+    else if (!meal.portions) msg = `本月食材 ${fmtMoney(groceries)}，填入自煮份數就能算出每份成本。`;
+    else {
+        const cost = groceries / meal.portions, diff = (meal.price - cost) * meal.portions;
+        msg = `自煮每份約 <b>${fmtMoney(cost)}</b>（食材 ${fmtMoney(groceries)} ÷ ${meal.portions} 份）`;
+        if (meal.price) msg += Math.round(diff) === 0 ? '<br>和外食差不多。' : `<br>和外食相比，本月${diff > 0 ? '省下' : '多花'} <b style="color:${diff > 0 ? '#5E8A6A' : '#C87A7A'}">${fmtMoney(Math.abs(diff))}</b>`;
+    }
+    document.getElementById('meal-result').innerHTML = msg;
+}
+
 function renderTransactions() {
     const trxs = JSON.parse(localStorage.getItem(TRX_KEY) || '[]')
         .filter(t => { if (!t.date) return false; const d = new Date(t.date); return d.getMonth() === currentBudgetMonth && d.getFullYear() === currentBudgetYear; })
         .sort((a,b) => new Date(b.date) - new Date(a.date));
+    renderLiving(trxs);
 
     const incList = document.getElementById('income-list');
     const expList = document.getElementById('expenditure-list');
@@ -2269,8 +2517,8 @@ function renderTransactions() {
         el.onclick = () => openTrxModal(trx.id);
         el.innerHTML = `
             <div class="flex flex-col">
-                <span class="text-sm font-bold text-gray-700">${trx.desc}</span>
-                <span class="text-[10px] text-gray-400 font-mono">${trx.date}</span>
+                <span class="text-sm font-bold text-gray-700">${escHtml(trx.desc)}</span>
+                <span class="text-[10px] text-gray-400 font-mono">${trx.date}・${escHtml(trx.category || '未分類')}${trx.payer === '男友' ? '・男友' : ''}</span>
             </div>
             <span class="font-mono font-bold ${trx.type === 'income' ? 'text-green-600' : 'text-red-400'}">${trx.type === 'income' ? '+' : '-'}$${parseFloat(trx.amount).toLocaleString()}</span>`;
         if (trx.type === 'income') { incList.appendChild(el); hasInc = true; manualIncome += parseFloat(trx.amount) || 0; }
@@ -2302,9 +2550,11 @@ function openTrxModal(id = null) {
     const delBtn = document.getElementById('trx-delete-btn');
     if (id) {
         const trx = JSON.parse(localStorage.getItem(TRX_KEY) || '[]').find(t => t.id === id);
-        if (trx) { document.getElementById('trx-type').value = trx.type; document.getElementById('trx-date').value = trx.date; document.getElementById('trx-desc').value = trx.desc; document.getElementById('trx-amount').value = trx.amount; delBtn.classList.remove('hidden'); }
+        if (trx) { document.getElementById('trx-type').value = trx.type; fillTrxCategories(trx.category); document.getElementById('trx-payer').value = trx.payer || '我'; document.getElementById('trx-date').value = trx.date; document.getElementById('trx-desc').value = trx.desc; document.getElementById('trx-amount').value = trx.amount; delBtn.classList.remove('hidden'); }
     } else {
         document.getElementById('trx-type').value   = 'expense';
+        fillTrxCategories();
+        document.getElementById('trx-payer').value  = '我';
         document.getElementById('trx-date').value   = today();
         document.getElementById('trx-desc').value   = '';
         document.getElementById('trx-amount').value = '';
@@ -2317,12 +2567,14 @@ function saveTrx() {
     const date = document.getElementById('trx-date').value || today();
     const desc = document.getElementById('trx-desc').value || '未命名';
     const amount = document.getElementById('trx-amount').value || 0;
+    const category = document.getElementById('trx-category').value;
+    const payer    = document.getElementById('trx-payer').value;
     let trxs = JSON.parse(localStorage.getItem(TRX_KEY) || '[]');
     if (editingTrxId) {
         const idx = trxs.findIndex(t => t.id === editingTrxId);
-        if (idx > -1) trxs[idx] = { id:editingTrxId, type, date, desc, amount };
+        if (idx > -1) trxs[idx] = { id:editingTrxId, type, date, desc, amount, category, payer };
     } else {
-        trxs.push({ id:'trx_'+Date.now(), type, date, desc, amount });
+        trxs.push({ id:'trx_'+Date.now(), type, date, desc, amount, category, payer });
     }
     localStorage.setItem(TRX_KEY, JSON.stringify(trxs)); syncToCloud(); closeTrxModal(); renderTransactions();
 }
@@ -2332,30 +2584,123 @@ function deleteTrx() {
     localStorage.setItem(TRX_KEY, JSON.stringify(trxs)); syncToCloud(); closeTrxModal(); renderTransactions();
 }
 
+// ── HEALTH ────────────────────────────────────────────────────
+let weightShowAll = false, exerciseYear = null; // null = 今年
+const loadWeights = () => JSON.parse(localStorage.getItem(WEIGHT_KEY) || '[]').sort((a, b) => a.date.localeCompare(b.date));
+const dayNum = (s) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
+
+function saveWeight() {
+    const date = document.getElementById('weight-date').value, input = document.getElementById('weight-kg');
+    const kg = Math.round(parseFloat(input.value) * 10) / 10;
+    if (!date || date > today()) { alert('請選擇今天或之前的日期。'); return; }
+    if (!(kg >= 20 && kg <= 300)) { alert('請輸入正確的體重（公斤）。'); return; }
+    const list = loadWeights().filter(w => w.date !== date); // 同一天只留最後一次
+    list.push({ id: date, date, kg });
+    localStorage.setItem(WEIGHT_KEY, JSON.stringify(list)); syncToCloud();
+    input.value = ''; renderWeight();
+}
+
+function deleteWeight(id) {
+    if (!confirm('確定要刪除這筆體重紀錄嗎？')) return;
+    localStorage.setItem(WEIGHT_KEY, JSON.stringify(loadWeights().filter(w => w.id !== id))); syncToCloud();
+    renderWeight();
+}
+
+function toggleWeightRange() { weightShowAll = !weightShowAll; renderWeight(); }
+
+function renderHealth() { renderWeight(); renderExercise(); }
+
+function renderWeight() {
+    const all = loadWeights(), sumEl = document.getElementById('weight-summary'), chart = document.getElementById('weight-chart'), listEl = document.getElementById('weight-list');
+    document.getElementById('weight-range-btn').innerText = weightShowAll ? '改看近半年' : '改看全部';
+    if (!all.length) { sumEl.innerText = '記下第一筆體重，之後每週量一次就好。'; chart.innerHTML = ''; listEl.innerHTML = ''; return; }
+
+    const last = all[all.length - 1];
+    // 和至少四週前的紀錄比較；紀錄還不夠久就和第一筆比
+    const ref = all.filter(w => dayNum(last.date) - dayNum(w.date) >= 28).pop() || (all.length > 1 ? all[0] : null);
+    let text = `最近一次 <b>${last.kg.toFixed(1)}</b> 公斤`;
+    if (ref) {
+        const diff = Math.round((last.kg - ref.kg) * 10) / 10;
+        text += `，和 ${ref.date.slice(5).replace('-', '/')} 相比${diff === 0 ? '持平' : `${diff > 0 ? '增加' : '減少'} ${Math.abs(diff).toFixed(1)} 公斤`}`;
+    }
+    sumEl.innerHTML = text;
+
+    const shown = weightShowAll ? all : all.filter(w => dayNum(today()) - dayNum(w.date) <= 183);
+    if (shown.length < 2) {
+        chart.innerHTML = `<div class="text-xs text-gray-400 py-4 text-center">${shown.length ? '再記一筆就會出現趨勢線。' : '近半年沒有紀錄，可以改看全部。'}</div>`;
+    } else {
+        const W = 340, H = 170, L = 34, R = 12, T = 12, B = 24;
+        const x0 = dayNum(shown[0].date), x1 = dayNum(shown[shown.length - 1].date);
+        const kgs = shown.map(w => w.kg);
+        // 刻度至少跨 4 公斤，避免小波動看起來很誇張
+        const mid = (Math.min(...kgs) + Math.max(...kgs)) / 2, half = Math.max(2, (Math.max(...kgs) - Math.min(...kgs)) / 2 + 0.5);
+        const lo = Math.floor(mid - half), hi = Math.ceil(mid + half);
+        const X = w => L + (dayNum(w.date) - x0) / (x1 - x0) * (W - L - R), Y = kg => T + (hi - kg) / (hi - lo) * (H - T - B);
+        const grid = [lo, (lo + hi) / 2, hi].map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#EEEEEE"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="#888">${v}</text>`).join('');
+        const label = (w) => x1 - x0 > 300 ? w.date.slice(0, 7).replace('-', '/') : w.date.slice(5).replace('-', '/');
+        chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block;" role="img" aria-label="體重趨勢圖">${grid}
+            <polyline points="${shown.map(w => `${X(w).toFixed(1)},${Y(w.kg).toFixed(1)}`).join(' ')}" fill="none" stroke="#8DAAB9" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+            ${shown.map((w, i) => `<circle cx="${X(w).toFixed(1)}" cy="${Y(w.kg).toFixed(1)}" r="${i === shown.length - 1 ? 4 : shown.length > 40 ? 0 : 2.5}" fill="#6F92A3"><title>${w.date}　${w.kg} 公斤</title></circle>`).join('')}
+            <text x="${L}" y="${H - 6}" font-size="11" fill="#888">${label(shown[0])}</text><text x="${W - R}" y="${H - 6}" text-anchor="end" font-size="11" fill="#888">${label(shown[shown.length - 1])}</text></svg>`;
+    }
+    listEl.innerHTML = (weightShowAll ? all : all.slice(-5)).slice().reverse().map(w => `
+        <div class="flex justify-between items-center text-sm border-b border-gray-50 last:border-0 py-1">
+            <span class="text-gray-500">${w.date.replace(/-/g, '/')}</span>
+            <span class="flex items-center gap-2"><span class="font-mono text-gray-700">${w.kg.toFixed(1)} 公斤</span>
+            <button onclick="deleteWeight('${w.id}')" title="刪除" class="w-8 h-8 text-gray-300 hover:text-red-400"><i class="fa-solid fa-trash-can text-xs"></i></button></span>
+        </div>`).join('');
+}
+
+function changeExerciseYear(step) {
+    const thisYear = new Date().getFullYear(), y = (exerciseYear || thisYear) + step;
+    exerciseYear = y === thisYear ? null : y;
+    renderExercise();
+}
+
+function renderExercise() {
+    const thisYear = new Date().getFullYear(), year = exerciseYear || thisYear, now = today();
+    const dates = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
+        .filter(e => e.extendedProps && !e.extendedProps.isReading && e.extendedProps.category === 'Exercise')
+        .map(e => e.start.split('T')[0]).filter(d => d <= now);
+    const counts = Array(12).fill(0);
+    dates.forEach(d => { if (d.startsWith(year + '-')) counts[parseInt(d.slice(5, 7)) - 1]++; });
+    const firstYear = Math.min(thisYear, ...dates.map(d => parseInt(d)));
+    document.getElementById('ex-year').innerText = year;
+    document.getElementById('ex-prev-year').disabled = year <= firstYear;
+    document.getElementById('ex-next-year').disabled = year >= thisYear;
+    document.getElementById('exercise-total').innerText = `(共 ${counts.reduce((a, b) => a + b, 0)} 次)`;
+    const max = Math.max(...counts, 1), thisMonth = year === thisYear ? new Date().getMonth() : 11;
+    document.getElementById('exercise-chart').innerHTML = `<div class="flex items-end gap-1" style="height:150px;">${counts.map((n, i) => `
+        <div class="flex-1 flex flex-col items-center justify-end h-full" title="${i + 1} 月 ${n} 次">
+            <span class="text-xs text-gray-500 font-mono">${i <= thisMonth ? n : ''}</span>
+            <div style="width:70%;height:${Math.round(n / max * 105)}px;background:#7F9F9F;border-radius:4px 4px 0 0;"></div>
+            <span class="text-xs text-gray-400 w-full text-center" style="border-top:1px solid #E5E5E5;padding-top:3px;">${i + 1}</span>
+        </div>`).join('')}</div>`;
+}
+
 // ── UNIFIED MODAL ─────────────────────────────────────────────
-function closeUnifiedModal() { document.getElementById('unifiedModal').classList.add('hidden'); editingId = null; }
+function closeUnifiedModal() { document.getElementById('unifiedModal').classList.add('hidden'); editingId = null; readingDraft = null; checkinBooks.clear(); }
 
 function openUnifiedModal(ev = null, clickedDateStr = null) {
+    readingDraft = null; checkinBooks.clear();
     document.getElementById('unifiedModal').classList.remove('hidden');
     const deleteBtn = document.getElementById('deleteBtn');
     if (ev && ev.id) {
         editingId = String(ev.id); deleteBtn.classList.remove('hidden');
         if (ev.extendedProps.isReading) {
-            let currentBooks = loadBooks();
-            let actBook = currentBooks.find(b => String(b.id) === String(ev.extendedProps.bookId));
-            if (!actBook) {
-                const titleMatch = ev.title.match(/^(.*?)\s*\(p\.\d+\/\d+\)$/);
-                const rawTitle = titleMatch ? titleMatch[1].trim() : ev.title.trim();
-                actBook = currentBooks.find(b => b.title === rawTitle);
-            }
-            if (actBook) {
-                actBook.logDate = ev.startStr.split('T')[0];
-                lastEditedBookId = actBook.id;
-                localStorage.setItem(BOOKS_KEY, JSON.stringify(currentBooks));
-                switchType('reading', actBook.id);
-            } else {
-                switchType('reading', ev.extendedProps.bookId);
-            }
+            const books = loadBooks();
+            const m = ev.title.match(/^(.*?)\s*\(p\.(\d+)\/(\d+)\)$/);
+            const rawTitle = (m ? m[1] : ev.title).trim();
+            const date = ev.startStr.split('T')[0];
+            const book = books.find(b => String(b.id) === String(ev.extendedProps.bookId)) || books.find(b => b.title === rawTitle);
+            readingDraft = {
+                bookId: String(book ? book.id : (ev.extendedProps.bookId || 'ev_' + ev.id)),
+                title: rawTitle, page: m ? parseInt(m[2]) : 0, total: m ? parseInt(m[3]) : 0,
+                date, cover: ev.extendedProps.cover || null, pageChanged: false
+            };
+            document.getElementById('inputMain').value = '';
+            document.getElementById('inputDate').value = date;
+            switchType('reading');
         } else {
             switchType('schedule');
             document.getElementById('inputMain').value  = ev.extendedProps.originalTitle || ev.title;
@@ -2383,18 +2728,17 @@ function openUnifiedModal(ev = null, clickedDateStr = null) {
         let currentBooks = loadBooks();
         currentBooks.forEach(b => { if (!b.done && !b.isToRead) b.logDate = targetDate; });
         localStorage.setItem(BOOKS_KEY, JSON.stringify(currentBooks));
-        lastEditedBookId = null;
         setCategory('Personal'); switchType('schedule');
     }
 }
 
-function switchType(type, forceBookId = null) {
+function switchType(type) {
     currentType = type;
     const s = document.getElementById('schedule-fields-static'), r = document.getElementById('read-fields'), btn = document.getElementById('saveBtn');
     document.getElementById('tab-schedule').classList.toggle('active', type === 'schedule');
     document.getElementById('tab-reading').classList.toggle('active',  type === 'reading');
     if (type === 'schedule') { s.style.display = 'block'; r.style.display = 'none'; btn.style.backgroundColor = '#8DAAB9'; setCategory(currentCategory); }
-    else                     { s.style.display = 'none';  r.style.display = 'block'; btn.style.backgroundColor = '#7F9F9F'; renderBooks(forceBookId); }
+    else                     { s.style.display = 'none';  r.style.display = 'block'; btn.style.backgroundColor = '#7F9F9F'; renderBooks(); }
 }
 
 function setCategory(cat) {
@@ -2416,59 +2760,73 @@ function setCategory(cat) {
 }
 
 function handleDelete() {
-    if (!editingId) return;
+    if (!editingId || !confirm(readingDraft ? '確定要刪除這筆閱讀打卡嗎？' : '確定要刪除這個行程嗎？')) return;
     let storage = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]').filter(e => String(e.id) !== String(editingId));
     localStorage.setItem(STORAGE_KEY, JSON.stringify(storage)); syncToCloud();
     if (mainCalendar) { mainCalendar.removeAllEvents(); mainCalendar.addEventSource(storage); }
     if (bwCalendar)   { bwCalendar.removeAllEvents();   bwCalendar.addEventSource(storage.filter(e => e.extendedProps && e.extendedProps.isReading)); }
     if (acadCalendar) { acadCalendar.removeAllEvents(); acadCalendar.addEventSource(storage); }
-    closeUnifiedModal(); renderStatsTable();
+    closeUnifiedModal(); renderStatsTable(); renderExercise();
+}
+
+function buildScheduleEntry() {
+    const date = document.getElementById('inputDate').value;
+    const main = document.getElementById('inputMain').value;
+    if (!date || !main) return null;
+    const colorMap = { Work:'#E8D1D1', Exercise:'#D5E0D5', Travel:'#EBE5D1', Personal:'#E5E5E5' };
+    const extendedProps = { bgColor: colorMap[currentCategory] || '#E5E5E5', priority: 1, isReading: false, bookId: null, originalTitle: main, notes: document.getElementById('inputNotes').value };
+    if (currentCategory === 'Travel') {
+        let end;
+        const ed = document.getElementById('inputEndDate').value;
+        if (ed) { const d = new Date(ed + 'T00:00:00'); d.setDate(d.getDate() + 1); end = localDateStr(d); }
+        return [{ title: main, start: date, end, allDay: true, extendedProps }];
+    }
+    const time = `${document.getElementById('selectHour').value}:${document.getElementById('selectMinute').value}`;
+    return [{ title: `${time} ${main}`, start: `${date}T${time}:00`, allDay: false, extendedProps }];
+}
+
+function buildReadingEntries(storage) {
+    const books = loadBooks();
+    const entry = (bookId, title, page, total, date, cover) => ({
+        title: `${title || 'Reading'} (p.${page}/${total})`, start: date || today(), allDay: true,
+        extendedProps: { bgColor: '#E4E1F2', priority: 99, isReading: true, bookId, originalTitle: '', notes: '', ...(cover ? { cover } : {}) }
+    });
+    if (readingDraft) { // 修改舊打卡
+        const d = readingDraft, b = books.find(x => String(x.id) === d.bookId);
+        if (!b) return [entry(d.bookId, d.title, d.page, d.total, d.date, d.cover)]; // 書籍已刪除，只改這筆打卡
+        const isLatest = !storage.some(e => e.extendedProps?.isReading && String(e.extendedProps.bookId) === d.bookId && String(e.id) !== String(editingId) && e.start.split('T')[0] > d.date);
+        if (d.pageChanged && isLatest && b.currentPage !== d.page) { b.currentPage = d.page; saveBooks(books); } // 最近一次打卡的頁數就是目前進度
+        return [entry(b.id, b.title, d.page, b.totalPages || d.total, d.date, b.cover ? null : d.cover)];
+    }
+    const hasContent = b => b.title || b.currentPage > 0 || b.cover;
+    let targets = books.filter(b => checkinBooks.has(String(b.id)) && hasContent(b));
+    if (!targets.length) {
+        const active = books.filter(b => !b.done && !b.isToRead && hasContent(b));
+        if (active.length > 1) { alert('請先點「打卡」，選擇這次讀了哪幾本書。'); return null; }
+        targets = active;
+    }
+    return targets.map(b => entry(b.id, b.title, b.currentPage, b.totalPages, b.logDate, null));
 }
 
 function handleSave() {
-    const date = document.getElementById('inputDate').value; if (!date) return;
-    const hour = document.getElementById('selectHour').value;
-    const min  = document.getElementById('selectMinute').value;
-    let title, bgColor, startStr, endStr, priority = 1, isReading = false, cover = null, isAllDay = false, notes = '', activeBookId = null;
+    const storage = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    const entries = currentType === 'reading' ? buildReadingEntries(storage) : buildScheduleEntry();
+    if (!entries) return;
+    if (!entries.length) { closeUnifiedModal(); return; }
 
-    if (currentType === 'schedule') {
-        const main = document.getElementById('inputMain').value; if (!main) return;
-        notes = document.getElementById('inputNotes').value;
-        const colorMap = { Work:'#E8D1D1', Exercise:'#D5E0D5', Travel:'#EBE5D1', Personal:'#E5E5E5' };
-        bgColor = colorMap[currentCategory] || '#E5E5E5';
-        if (currentCategory === 'Travel') {
-            isAllDay = true; title = main; startStr = date;
-            const ed = document.getElementById('inputEndDate').value;
-            if (ed) { const d = new Date(ed + 'T00:00:00'); d.setDate(d.getDate() + 1); endStr = localDateStr(d); }
-        } else {
-            title    = `${hour}:${min} ${main}`;
-            startStr = `${date}T${hour}:${min}:00`;
-        }
-    } else {
-        const allBooks = loadBooks();
-        let b = null;
-        if (lastEditedBookId) b = allBooks.find(book => String(book.id) === String(lastEditedBookId));
-        if (!b) { const firstRow = document.querySelector('#books-container .book-row'); if (firstRow) b = allBooks.find(book => String(book.id) === String(firstRow.dataset.id)); }
-        if (!b || (!b.title && b.currentPage === 0 && !b.cover)) { closeUnifiedModal(); return; }
-        title = `${b.title || 'Reading'} (p.${b.currentPage}/${b.totalPages})`;
-        bgColor = '#E4E1F2'; priority = 99; isReading = true; cover = b.cover;
-        startStr = b.logDate || today(); isAllDay = true; activeBookId = b.id;
-    }
-
-    const storage  = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    const newId    = editingId || Date.now().toString();
-    const oldEv    = storage.find(e => String(e.id) === String(newId));
-    const evData   = {
-        id: String(newId), title, start: startStr, end: endStr, allDay: isAllDay,
-        extendedProps: { bgColor, priority, isReading, cover, bookId: activeBookId, category: currentCategory, originalTitle:(currentType==='schedule' ? document.getElementById('inputMain').value : ''), notes, workHours: oldEv?.extendedProps?.workHours || '' }
-    };
-    const idx = storage.findIndex(e => String(e.id) === String(newId));
-    if (idx > -1) storage[idx] = evData; else storage.push(evData);
+    const isReading = currentType === 'reading';
+    const baseId = Date.now();
+    entries.forEach((entry, i) => {
+        const id    = i === 0 && editingId ? String(editingId) : String(baseId + i);
+        const idx   = storage.findIndex(e => String(e.id) === id);
+        const evData = { ...entry, id, extendedProps: { ...entry.extendedProps, category: currentCategory, workHours: storage[idx]?.extendedProps?.workHours || '' } };
+        if (idx > -1) storage[idx] = evData; else storage.push(evData);
+    });
     localStorage.setItem(STORAGE_KEY, JSON.stringify(storage)); syncToCloud();
     if (mainCalendar) { mainCalendar.removeAllEvents(); mainCalendar.addEventSource(storage); }
     if (bwCalendar)   { bwCalendar.removeAllEvents();   bwCalendar.addEventSource(storage.filter(e => e.extendedProps && e.extendedProps.isReading)); }
     if (acadCalendar) { acadCalendar.removeAllEvents(); acadCalendar.addEventSource(storage); }
-    closeUnifiedModal();
+    closeUnifiedModal(); renderExercise();
     if (isReading) renderStatsTable();
 }
 </script>
