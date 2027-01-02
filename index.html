@@ -795,7 +795,7 @@ firebase.auth().onAuthStateChanged((user) => {
                 <input type="text" id="lit-title" class="custom-input mt-0" placeholder="e.g. Deep Learning in...">
             </div>
             <div class="field-group">
-                <label class="text-xs font-bold text-gray-500 mb-1">Journal / Conference</label>
+                <label class="text-xs font-bold text-gray-500 mb-1">Journal / Conference / 分類</label>
                 <input type="text" id="lit-journal" class="custom-input mt-0" placeholder="e.g. IEEE TEM">
             </div>
             <div class="flex flex-col sm:flex-row gap-2">
@@ -812,9 +812,17 @@ firebase.auth().onAuthStateChanged((user) => {
                     </select>
                 </div>
             </div>
+            <div class="field-group">
+                <label class="text-xs font-bold text-gray-500 mb-1">連結 (DOI / URL)</label>
+                <input type="text" id="lit-url" class="custom-input mt-0" placeholder="https://doi.org/...">
+            </div>
+            <div class="field-group">
+                <label class="text-xs font-bold text-gray-500 mb-1">筆記（為什麼讀 / 重點發現）</label>
+                <textarea id="lit-note" class="custom-input mt-0" placeholder="一句話說明"></textarea>
+            </div>
         </div>
         <div class="flex gap-4 mt-6">
-            <button onclick="document.getElementById('litModal').classList.add('hidden')" class="flex-1 py-2.5 rounded-full bg-gray-100 text-gray-400 font-bold text-sm hover:bg-gray-200">Cancel</button>
+            <button onclick="closeLitModal()" class="flex-1 py-2.5 rounded-full bg-gray-100 text-gray-400 font-bold text-sm hover:bg-gray-200">Cancel</button>
             <button onclick="saveLitPaper()" class="flex-1 py-2.5 rounded-full bg-morandi-blue-dark text-white font-bold text-sm hover:opacity-90">Save to Library</button>
         </div>
     </div>
@@ -1117,6 +1125,7 @@ function listenToCloud() {
         if (firstLoad) offerRescue(snapshot.val());
         isCloudLoaded = true;
         applyCloudData(snapshot.val());
+        if (firstLoad) importSiblingReadingList(); // 一次性匯入手足研究文獻清單（已匯入過的不會重複）
         if (firstLoad && isDataLoaded) initWallet(); // 逾時後才連上雲端
         if (!isDataLoaded) {
             initUI();
@@ -2238,28 +2247,716 @@ function deleteBookRecord(bookId) {
     renderStatsTable(); renderToRead(); renderBooks(); renderMonthlyStats();
 }
 
+const SIBLING_READING_LIST = [
+  {
+    "id": "sib2027_01",
+    "title": "Volling 2012",
+    "journal": "手足轉換：經典與回顧",
+    "year": 2012,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1037/a0026921",
+    "note": "手足轉換研究最完整的實證回顧，第二章必引。Crossref 記載這篇有一則更正，引用數字前請一併查看。(not read in full)"
+  },
+  {
+    "id": "sib2027_02",
+    "title": "Volling 2017",
+    "journal": "手足轉換：經典與回顧",
+    "year": 2017,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1111/mono.12307",
+    "note": "SRCD 專刊導論，以發展心理病理觀點看手足轉換，是你「轉捩點」論述最直接的理論依據。(not read in full)"
+  },
+  {
+    "id": "sib2027_03",
+    "title": "Volling 2005",
+    "journal": "手足轉換：經典與回顧",
+    "year": 2005,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1037/0893-3200.19.4.542",
+    "note": "提出手足轉換的發展生態系統架構，可用來搭配你的家庭機制（教養、母親憂鬱）。(not read in full)"
+  },
+  {
+    "id": "sib2027_04",
+    "title": "Dunn & Kendrick 1980",
+    "journal": "手足轉換：經典與回顧",
+    "year": 1980,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1111/j.1469-7610.1980.tb00024.x",
+    "note": "經典觀察研究，弟妹出生後母親與長子女互動的改變，是「父母注意力重新分配」論點的源頭。(not read in full)"
+  },
+  {
+    "id": "sib2027_05",
+    "title": "Stewart et al. 1987",
+    "journal": "手足轉換：經典與回顧",
+    "year": 1987,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.2307/1130511",
+    "note": "長子女適應的早期縱貫研究。(not read in full)"
+  },
+  {
+    "id": "sib2027_06",
+    "title": "Baydar et al. 1997",
+    "journal": "手足轉換：經典與回顧",
+    "year": 1997,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.2307/353794",
+    "note": "6 歲前弟妹出生對長子女影響的縱貫研究，和你的年齡範圍最接近，可對照你「3 歲後效果較大」的發現。(not read in full)"
+  },
+  {
+    "id": "sib2027_07",
+    "title": "Kramer & Gottman 1992",
+    "journal": "手足轉換：經典與回顧",
+    "year": 1992,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1037/0012-1649.28.4.685",
+    "note": "長子女的同儕互動經驗與日後跟弟妹的關係。(not read in full)"
+  },
+  {
+    "id": "sib2027_08",
+    "title": "Teti et al. 1996",
+    "journal": "手足轉換：經典與回顧",
+    "year": 1996,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.2307/1131833",
+    "note": "學齡前長子女在手足轉換期間的依附安全感，可支援母親憂鬱的機制討論。(not read in full)"
+  },
+  {
+    "id": "sib2027_09",
+    "title": "Oh et al. 2015",
+    "journal": "手足轉換：經典與回顧",
+    "year": 2015,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1037/fam0000051",
+    "note": "弟妹出生第一年內長子女與嬰兒手足互動的軌跡。(not read in full)"
+  },
+  {
+    "id": "sib2027_10",
+    "title": "Song & Volling 2015",
+    "journal": "手足轉換：經典與回顧",
+    "year": 2015,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1037/fam0000052",
+    "note": "共親職與長子女氣質如何預測長子女參與照顧嬰兒。(not read in full)"
+  },
+  {
+    "id": "sib2027_11",
+    "title": "Chen & Volling 2022",
+    "journal": "華人二孩家庭的新研究",
+    "year": 2022,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1111/cdev.13857",
+    "note": "2016至2018年在上海招募家庭，於弟妹出生前及出生後1、6、12個月測量父母拒絕與長子女行為問題；在個人內層次，只看到長子女的內化與外化問題對母親拒絕的交叉延宕效果。和你的「母親憂鬱、父母回應」機制可以互相對話。(not read in full)"
+  },
+  {
+    "id": "sib2027_12",
+    "title": "Tan et al. 2022",
+    "journal": "華人二孩家庭的新研究",
+    "year": 2022,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1111/cdev.13729",
+    "note": "231位美國長子女的世代序列追蹤，以多種作業測量情緒理解在手足轉換期間的成長。這是少數直接看「情緒能力」面向的研究，和你的情緒理解面向最接近。(not read in full)"
+  },
+  {
+    "id": "sib2027_13",
+    "title": "Zhang et al. 2023",
+    "journal": "華人二孩家庭的新研究",
+    "year": 2023,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.2147/PRBM.S411729",
+    "note": "重慶97位學齡前長子女，以母親問卷追蹤兩次並訪談14位母親。可當作華人短期追蹤的例子。(not read in full)"
+  },
+  {
+    "id": "sib2027_14",
+    "title": "Sci Rep 2022 二孩家庭研究",
+    "journal": "華人二孩家庭的新研究",
+    "year": 2022,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1038/s41598-022-17897-3",
+    "note": "524個中國二孩家庭，長子女3至8歲、弟妹1個月至5歲，探討教養方式的中介作用。引用前請確認作者名。(not read in full)"
+  },
+  {
+    "id": "sib2027_15",
+    "title": "Yu & Yan 2023",
+    "journal": "有無手足與家庭人數",
+    "year": 2023,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1177/00031224231210258",
+    "note": "用NLSY 30年資料和固定效果模型；在社會行為發展上，有兄姊是有利的，但迎來弟妹會讓部分孩子（例如長子女）的行為問題增加。和你的研究設計最相近，討論章必引。(not read in full)"
+  },
+  {
+    "id": "sib2027_16",
+    "title": "Juhn et al. 2015",
+    "journal": "有無手足與家庭人數",
+    "year": 2015,
+    "impact": "Critical",
+    "url": "https://doi.org/10.3386/w21824",
+    "note": "NBER工作論文，以兒童固定效果估計；弟妹出生使長子女的父母投入、認知與非認知結果降低約十分之一個標準差。效果量和你的0.1–0.2 SD可以直接比較。(not read in full)"
+  },
+  {
+    "id": "sib2027_17",
+    "title": "Polit & Falbo 1987",
+    "journal": "有無手足與家庭人數",
+    "year": 1987,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.2307/352302",
+    "note": "獨生子女人格發展的經典後設分析，反駁「獨生子女比較差」的刻板印象。(not read in full)"
+  },
+  {
+    "id": "sib2027_18",
+    "title": "Downey & Condron 2004",
+    "journal": "有無手足與家庭人數",
+    "year": 2004,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1111/j.1741-3737.2004.00024.x",
+    "note": "有手足的幼稚園兒童社會技巧較好，常被引用為「手足有益」的證據。(not read in full)"
+  },
+  {
+    "id": "sib2027_19",
+    "title": "Downey et al. 2015",
+    "journal": "有無手足與家庭人數",
+    "year": 2015,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1177/0192513x13507569",
+    "note": "五年級學生手足數與社會技巧的再檢驗。(not read in full)"
+  },
+  {
+    "id": "sib2027_20",
+    "title": "Bobbitt-Zeher & Downey 2013",
+    "journal": "有無手足與家庭人數",
+    "year": 2013,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1177/0192513x12470370",
+    "note": "青少年手足數與朋友提名數。(not read in full)"
+  },
+  {
+    "id": "sib2027_21",
+    "title": "Cameron et al. 2013",
+    "journal": "有無手足與家庭人數",
+    "year": 2013,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1126/science.1230221",
+    "note": "中國一胎化政策對行為特質的影響，常用來討論「小皇帝」說法。(not read in full)"
+  },
+  {
+    "id": "sib2027_22",
+    "title": "Buckles & Munnich 2012",
+    "journal": "出生間隔與年齡差",
+    "year": 2012,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1353/jhr.2012.0019",
+    "note": "經濟學研究出生間隔對手足結果的影響，可支援你「手足年齡差是一個因素」的討論。(not read in full)"
+  },
+  {
+    "id": "sib2027_23",
+    "title": "Denham et al. 2003",
+    "journal": "幼兒情緒能力的概念",
+    "year": 2003,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1111/1467-8624.00533",
+    "note": "學前情緒能力（表達、理解、調節）的經典架構，可作為 KIT 四個面向的理論依據。(not read in full)"
+  },
+  {
+    "id": "sib2027_24",
+    "title": "Eisenberg et al. 2010",
+    "journal": "幼兒情緒能力的概念",
+    "year": 2010,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1146/annurev.clinpsy.121208.131208",
+    "note": "情緒相關的自我調節與適應問題的回顧，支援你「情緒調節受影響最大」的討論。(not read in full)"
+  },
+  {
+    "id": "sib2027_25",
+    "title": "黃淑滿、周麗端、吳宗仁、葉明芬 2023",
+    "journal": "使用 KIT 資料的相關研究",
+    "year": 2023,
+    "impact": "Critical",
+    "url": "https://lawdata.com.tw/tw/detail.aspx?no=489787",
+    "note": "（教育心理學報54(3)，609–635）使用KIT 36、48、60月齡資料，比較36月齡時已有手足（1,215位）與60月齡仍是獨生（375位）的幼兒，以潛在成長模型分析社會能力的四個構面；結果是有手足幼兒在兩年內從低於獨生幼兒的水準，成長到高於或等於獨生幼兒。(not read in full)"
+  },
+  {
+    "id": "sib2027_26",
+    "title": "謝亞恆 2026",
+    "journal": "使用 KIT 資料的相關研究",
+    "year": 2026,
+    "impact": "ToRead",
+    "url": "https://www.rchss.sinica.edu.tw/srma/journals/3779",
+    "note": "（調查研究—方法與應用56期，1–38）用KIT 952位幼兒三年的資料，以潛在成長模型分析情緒能力軌跡及家長教育、家庭教養、親職參與的影響。(not read in full)"
+  },
+  {
+    "id": "sib2027_27",
+    "title": "梁進龍等 2025",
+    "journal": "使用 KIT 資料的相關研究",
+    "year": 2025,
+    "impact": "ToRead",
+    "url": "https://jepr.ntue.edu.tw/var/file/63/1063/img/38-1_p01-42.pdf",
+    "note": "（教育實踐與研究38(1)，1–42）用KIT 3–5歲資料分析社會能力與情緒能力的成長軌跡，兩者都呈線性上升，成長斜率顯著正相關。(not read in full)"
+  },
+  {
+    "id": "sib2027_28",
+    "title": "Callaway & Sant'Anna 2021",
+    "journal": "方法：交錯 DiD 與因果中介",
+    "year": 2021,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1016/j.jeconom.2020.12.001",
+    "note": "你主模型的估計方法，必引。(not read in full)"
+  },
+  {
+    "id": "sib2027_29",
+    "title": "Sant'Anna & Zhao 2020",
+    "journal": "方法：交錯 DiD 與因果中介",
+    "year": 2020,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1016/j.jeconom.2020.06.003",
+    "note": "雙重穩健DiD估計量。(not read in full)"
+  },
+  {
+    "id": "sib2027_30",
+    "title": "Roth et al. 2023",
+    "journal": "方法：交錯 DiD 與因果中介",
+    "year": 2023,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1016/j.jeconom.2023.03.008",
+    "note": "近年DiD方法的整理，最適合先讀，能很快補上近幾年的發展。(not read in full)"
+  },
+  {
+    "id": "sib2027_31",
+    "title": "Goodman-Bacon 2021",
+    "journal": "方法：交錯 DiD 與因果中介",
+    "year": 2021,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1016/j.jeconom.2021.03.014",
+    "note": "交錯處理下雙向固定效果的分解，說明為什麼不用傳統DiD。(not read in full)"
+  },
+  {
+    "id": "sib2027_32",
+    "title": "de Chaisemartin & D'Haultfœuille 2020",
+    "journal": "方法：交錯 DiD 與因果中介",
+    "year": 2020,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1257/aer.20181169",
+    "note": "異質處理效果下雙向固定效果的偏誤。(not read in full)"
+  },
+  {
+    "id": "sib2027_33",
+    "title": "Sun & Abraham 2021",
+    "journal": "方法：交錯 DiD 與因果中介",
+    "year": 2021,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1016/j.jeconom.2020.09.006",
+    "note": "事件研究的另一種估計法，可作為穩健性檢驗的參考。(not read in full)"
+  },
+  {
+    "id": "sib2027_34",
+    "title": "Rambachan & Roth 2023",
+    "journal": "方法：交錯 DiD 與因果中介",
+    "year": 2023,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1093/restud/rdad018",
+    "note": "HonestDiD敏感度分析的原始論文。(not read in full)"
+  },
+  {
+    "id": "sib2027_35",
+    "title": "Valeri & VanderWeele 2013",
+    "journal": "方法：交錯 DiD 與因果中介",
+    "year": 2013,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1037/a0035596",
+    "note": "允許處理與中介交互作用的迴歸式因果中介，你中介分析的方法依據。(not read in full)"
+  },
+  {
+    "id": "sib2027_36",
+    "title": "Eradus et al. 2024",
+    "journal": "父母差別待遇",
+    "year": 2024,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1037/fam0001194",
+    "note": "後設分析；相對的差別待遇（比手足得到較少溫暖、較多敵意）與手足間行為問題差異的整體關聯小但顯著。(not read in full)"
+  },
+  {
+    "id": "sib2027_37",
+    "title": "Jensen & Jorgensen-Wells 2025",
+    "journal": "父母差別待遇",
+    "year": 2025,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1037/bul0000458",
+    "note": "整合30篇期刊論文與學位論文及14個資料庫，共19,469位參與者，探討性別等差別待遇的預測因子。可支援你「性別組合」的分析。(not read in full)"
+  },
+  {
+    "id": "sib2027_38",
+    "title": "McHale et al. 2000",
+    "journal": "父母差別待遇",
+    "year": 2000,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1111/1467-9507.00117",
+    "note": "差別待遇在什麼情況下才有負面影響，「公平知覺」的經典研究。(not read in full)"
+  },
+  {
+    "id": "sib2027_39",
+    "title": "Shanahan et al. 2008",
+    "journal": "父母差別待遇",
+    "year": 2008,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1111/j.1741-3737.2008.00495.x",
+    "note": "差別待遇、青少年憂鬱與手足關係的縱貫連結，和你的X、M、Y幾乎一模一樣，是最接近的英文範本。(not read in full)"
+  },
+  {
+    "id": "sib2027_40",
+    "title": "Feinberg & Hetherington 2001",
+    "journal": "父母差別待遇",
+    "year": 2001,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1037/0893-3200.15.1.22",
+    "note": "把差別教養當成家庭內變項的方法論文，說明如何計算「兩個孩子回報的差距」。(not read in full)"
+  },
+  {
+    "id": "sib2027_41",
+    "title": "Kowal & Kramer 1997",
+    "journal": "父母差別待遇",
+    "year": 1997,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.2307/1131929",
+    "note": "兒童如何理解父母的差別待遇（理由與公平）。(not read in full)"
+  },
+  {
+    "id": "sib2027_42",
+    "title": "Jensen et al. 2013",
+    "journal": "父母差別待遇",
+    "year": 2013,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1111/jomf.12002",
+    "note": "成年初期手足仍感受到差別待遇。(not read in full)"
+  },
+  {
+    "id": "sib2027_43",
+    "title": "Meunier et al. 2012",
+    "journal": "父母差別待遇",
+    "year": 2012,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1002/icd.763",
+    "note": "母親差別教養與兒童行為結果，以及家庭特徵的調節。(not read in full)"
+  },
+  {
+    "id": "sib2027_44",
+    "title": "陳允文、吳齊殷 2026（工作坊論文）",
+    "journal": "父母差別待遇",
+    "year": 2026,
+    "impact": "ToRead",
+    "url": "https://www3.stat.sinica.edu.tw/dvcc2026/dl/S5/5-1_4_260717工作坊.pdf",
+    "note": "以TIGPS 2023至2025年三波皆配對成功的222組學生與手足為樣本，檢驗父母網路中介行為的差異；中介程度的總變異只有32%至42%在家庭之間，58%至68%在家庭之內。這是你新論文最直接的前導研究。(not read in full)"
+  },
+  {
+    "id": "sib2027_45",
+    "title": "鄭珮秀 2013（碩士論文，指導教授周麗端）",
+    "journal": "父母差別待遇",
+    "year": 2013,
+    "impact": "ToRead",
+    "url": "https://etds.lib.ntnu.edu.tw/thesis/detail/01fa00686623c6825d15fb72d62e7f0d",
+    "note": "以全國國一至高三有手足的學生852份問卷，探討親子關係與父母教養差異對手足關係的影響。國內少數直接相關的研究。(not read in full)"
+  },
+  {
+    "id": "sib2027_46",
+    "title": "McHale et al. 2012",
+    "journal": "青少年手足關係",
+    "year": 2012,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1111/j.1741-3737.2012.01011.x",
+    "note": "兒童與青少年手足關係的回顧，文獻探討第一段的起點。(not read in full)"
+  },
+  {
+    "id": "sib2027_47",
+    "title": "Buist et al. 2013",
+    "journal": "青少年手足關係",
+    "year": 2013,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1016/j.cpr.2012.10.007",
+    "note": "後設分析；手足溫暖較多、衝突較少、差別待遇較少，都和較少的內化與外化問題有關，其中手足衝突的效果量大於溫暖與差別待遇。可支持你把手足衝突當作中介。(not read in full)"
+  },
+  {
+    "id": "sib2027_48",
+    "title": "Kim et al. 2006",
+    "journal": "青少年手足關係",
+    "year": 2006,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1111/j.1467-8624.2006.00971.x",
+    "note": "手足關係從兒童期到青少年期的縱貫變化與家庭相關因素，可支援國中升高中的分析。(not read in full)"
+  },
+  {
+    "id": "sib2027_49",
+    "title": "Kim et al. 2007",
+    "journal": "青少年手足關係",
+    "year": 2007,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1037/0012-1649.43.4.960",
+    "note": "手足關係與適應的縱貫連結，交叉延宕設計的範例。(not read in full)"
+  },
+  {
+    "id": "sib2027_50",
+    "title": "Feinberg et al. 2012",
+    "journal": "青少年手足關係",
+    "year": 2012,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1007/s10567-011-0104-5",
+    "note": "手足關係在家庭系統中的位置及預防介入，討論章的實務意涵可引用。(not read in full)"
+  },
+  {
+    "id": "sib2027_51",
+    "title": "Erel & Burman 1995",
+    "journal": "夫妻衝突、三角化與外溢",
+    "year": 1995,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1037/0033-2909.118.1.108",
+    "note": "夫妻關係與親子關係關聯的後設分析，外溢假說的核心文獻。(not read in full)"
+  },
+  {
+    "id": "sib2027_52",
+    "title": "Cox & Paley 1997",
+    "journal": "夫妻衝突、三角化與外溢",
+    "year": 1997,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1146/annurev.psych.48.1.243",
+    "note": "家庭系統理論的經典回顧，理論架構段必引。(not read in full)"
+  },
+  {
+    "id": "sib2027_53",
+    "title": "Grych & Fincham 1990",
+    "journal": "夫妻衝突、三角化與外溢",
+    "year": 1990,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1037/0033-2909.108.2.267",
+    "note": "婚姻衝突與兒童適應的認知脈絡架構。(not read in full)"
+  },
+  {
+    "id": "sib2027_54",
+    "title": "Buchanan et al. 1991",
+    "journal": "夫妻衝突、三角化與外溢",
+    "year": 1991,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.2307/1131149",
+    "note": "「夾在父母中間」概念的經典研究（離婚家庭）。(not read in full)"
+  },
+  {
+    "id": "sib2027_55",
+    "title": "Kerig 1995",
+    "journal": "夫妻衝突、三角化與外溢",
+    "year": 1995,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1037/0893-3200.9.1.28",
+    "note": "家庭結構中的三角關係對婚姻、教養與兒童適應的影響。(not read in full)"
+  },
+  {
+    "id": "sib2027_56",
+    "title": "Fosco & Grych 2010",
+    "journal": "夫妻衝突、三角化與外溢",
+    "year": 2010,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1111/j.1741-3737.2010.00697.x",
+    "note": "171位14至19歲青少年、兩個時間點的前瞻研究，探討三角化、對衝突的評估與親子關係。(not read in full)"
+  },
+  {
+    "id": "sib2027_57",
+    "title": "Fosco & Grych 2008",
+    "journal": "夫妻衝突、三角化與外溢",
+    "year": 2008,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1037/a0013809",
+    "note": "兒童適應父母衝突的情緒、認知與家庭系統中介因素。(not read in full)"
+  },
+  {
+    "id": "sib2027_58",
+    "title": "Buehler & Welsh 2009",
+    "journal": "夫妻衝突、三角化與外溢",
+    "year": 2009,
+    "impact": "ToRead",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2791501",
+    "note": "以416個雙親家庭，檢驗青少年對父母婚姻衝突的情緒反應，是否中介三角化與內化問題的關聯。(not read in full)"
+  },
+  {
+    "id": "sib2027_59",
+    "title": "Stocker & Youngblade 1999",
+    "journal": "夫妻衝突、三角化與外溢",
+    "year": 1999,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1037/0893-3200.13.4.598",
+    "note": "婚姻衝突與父母敵意和兒童手足關係、同儕關係的連結，是「夫妻衝突影響手足關係」最直接的文獻。(not read in full)"
+  },
+  {
+    "id": "sib2027_60",
+    "title": "Davies et al. 2019",
+    "journal": "夫妻衝突、三角化與外溢",
+    "year": 2019,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1111/cdev.13078",
+    "note": "高品質的手足關係能抵銷父母衝突造成的青少年不安全感，具有保護作用。可作為「手足關係當調節變項」的依據。(not read in full)"
+  },
+  {
+    "id": "sib2027_61",
+    "title": "陳惠雯、吳麗娟 2001",
+    "journal": "夫妻衝突、三角化與外溢",
+    "year": 2001,
+    "impact": "ToRead",
+    "url": "https://www.airitilibrary.com/Article/Detail/10115714-200104-32-2-143-165-a",
+    "note": "（教育心理學報32(2)）以Minuchin結構學派理論為基礎，對台北市473名國中生探討婚姻衝突、家庭界限與青少年子女適應。國內的家庭系統研究。(not read in full)"
+  },
+  {
+    "id": "sib2027_62",
+    "title": "歐陽儀、吳麗娟 2012",
+    "journal": "夫妻衝突、三角化與外溢",
+    "year": 2012,
+    "impact": "ToRead",
+    "url": "https://epbulletin.epc.ntnu.edu.tw/BEP/upload/journal/prog/4599ad1b_20171213.pdf",
+    "note": "（教育心理學報43(3)，567–590）以1,010組父親、母親與國中生三方資料，使用「親子三角關係量表」。若未來想在TIGPS加入三角化題目，可以參考這份量表。(not read in full)"
+  },
+  {
+    "id": "sib2027_63",
+    "title": "Cook & Kenny 2005",
+    "journal": "二元資料分析：APIM 與 APIMeM",
+    "year": 2005,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1080/01650250444000405",
+    "note": "APIM用於發展研究的入門文章，最適合先讀。(not read in full)"
+  },
+  {
+    "id": "sib2027_64",
+    "title": "Ledermann et al. 2011",
+    "journal": "二元資料分析：APIM 與 APIMeM",
+    "year": 2011,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1080/10705511.2011.607099",
+    "note": "APIMeM（二元中介模型）的原始論文，範本論文的方法依據。(not read in full)"
+  },
+  {
+    "id": "sib2027_65",
+    "title": "Kenny & Ledermann 2010",
+    "journal": "二元資料分析：APIM 與 APIMeM",
+    "year": 2010,
+    "impact": "Critical",
+    "url": "https://doi.org/10.1037/a0019651",
+    "note": "用k值判斷二元模式（行動者導向、伴侶導向、對偶導向）。(not read in full)"
+  },
+  {
+    "id": "sib2027_66",
+    "title": "Garcia et al. 2015",
+    "journal": "二元資料分析：APIM 與 APIMeM",
+    "year": 2015,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.1111/pere.12060",
+    "note": "APIM的調節分析，加入偏心或性別組合當調節變項時用得到。(not read in full)"
+  },
+  {
+    "id": "sib2027_67",
+    "title": "Kenny, Kashy, & Cook (2006)",
+    "journal": "二元資料分析：APIM 與 APIMeM",
+    "year": 2006,
+    "impact": "ToRead",
+    "url": "",
+    "note": "《Dyadic Data Analysis》，Guilford（書，無DOI）：二元資料分析的標準教科書，含可區分性檢定的做法。"
+  },
+  {
+    "id": "sib2027_68",
+    "title": "林姿慎、周玉慧、吳志文 2026",
+    "journal": "周玉慧團隊與 TIGPS 相關研究",
+    "year": 2026,
+    "impact": "Critical",
+    "url": "https://doi.org/10.7014/SRMA.2026100002",
+    "note": "（調查研究—方法與應用57期，1–32）你的寫作範本，用TIGPS 2023年928對夫妻的APIMeM。(not read in full)"
+  },
+  {
+    "id": "sib2027_69",
+    "title": "林姿慎、周玉慧 2024",
+    "journal": "周玉慧團隊與 TIGPS 相關研究",
+    "year": 2024,
+    "impact": "ToRead",
+    "url": "",
+    "note": "（教育心理學報56(2)，281–304）〈青少年知覺父母管教與親子關係：親子數位互動的中介作用〉，TIGPS親子資料，親子互動題目的測量可參考。(not read in full)"
+  },
+  {
+    "id": "sib2027_70",
+    "title": "周玉慧 2015",
+    "journal": "周玉慧團隊與 TIGPS 相關研究",
+    "year": 2015,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.6129/CJP.20140831",
+    "note": "（中華心理學刊57(1)，67–89）青少年至成年初期的親子關係類型，以及對憂鬱、自尊的長期影響。(not read in full)"
+  },
+  {
+    "id": "sib2027_71",
+    "title": "周玉慧、吳明燁、黃朗文 2010",
+    "journal": "周玉慧團隊與 TIGPS 相關研究",
+    "year": 2010,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.6676/TS.2010.20.1",
+    "note": "（台灣社會學20，1–37）親子配對資料的親子關係類型與父母中年生活感受。(not read in full)"
+  },
+  {
+    "id": "sib2027_72",
+    "title": "周玉慧、吳齊殷（2001）",
+    "journal": "周玉慧團隊與 TIGPS 相關研究",
+    "year": 2001,
+    "impact": "ToRead",
+    "url": "",
+    "note": "（人文及社會科學集刊13，439–476）〈教養方式、親子互動與青少年行為：親子知覺的相對重要性〉，親子雙方知覺的比較，和你「學生與手足各自回報」的設計邏輯相同。(not read in full)"
+  },
+  {
+    "id": "sib2027_73",
+    "title": "周玉慧 2020",
+    "journal": "周玉慧團隊與 TIGPS 相關研究",
+    "year": 2020,
+    "impact": "ToRead",
+    "url": "https://doi.org/10.6129/CJP.202009_62%283%29.0003",
+    "note": "（中華心理學刊62(3)，391–420）夫妻配對資料的權力來源與婚姻品質，用階層線性模型分析二元資料。(not read in full)"
+  }
+];
+
+function importSiblingReadingList() {
+    const papers = JSON.parse(localStorage.getItem(ACAD_LIT_KEY) || '[]');
+    const existingIds = new Set(papers.map(p => p.id));
+    let added = 0;
+    SIBLING_READING_LIST.forEach(rec => { if (!existingIds.has(rec.id)) { papers.push(rec); added++; } });
+    if (added) { localStorage.setItem(ACAD_LIT_KEY, JSON.stringify(papers)); syncToCloud(); renderLitGrid(); }
+    return added;
+}
+
 // ── ACADEMIC ─────────────────────────────────────────────────
+let editingLitId = null;
+function litEsc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function renderLitGrid() {
     const papers = JSON.parse(localStorage.getItem(ACAD_LIT_KEY) || '[]');
     const grid   = document.getElementById('lit-grid');
     grid.innerHTML = papers.map(p => `
-        <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col gap-2 relative">
-            <div class="text-[10px] font-bold text-morandi-blue-dark uppercase">${p.journal}</div>
-            <div class="text-sm font-bold text-gray-700 leading-tight">${p.title}</div>
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col gap-2 relative cursor-pointer" onclick="openLitModal('${p.id}')">
+            <div class="text-[10px] font-bold text-morandi-blue-dark uppercase">${litEsc(p.journal)}</div>
+            <div class="text-sm font-bold text-gray-700 leading-tight">${litEsc(p.title)}</div>
+            ${p.note ? `<div class="text-[11px] text-gray-500 leading-snug line-clamp-3">${litEsc(p.note)}</div>` : ''}
             <div class="mt-auto pt-2 flex justify-between items-center border-t border-gray-50">
-                <span class="text-[10px] text-gray-400">${p.year}</span>
-                <span class="text-[9px] px-2 py-0.5 rounded-full ${p.impact === 'Critical' ? 'bg-red-50 text-red-500' : 'bg-gray-50 text-gray-500'}">${p.impact}</span>
+                <span class="text-[10px] text-gray-400">${litEsc(p.year)}</span>
+                <div class="flex items-center gap-1">
+                    ${p.url ? `<a href="${litEsc(p.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="text-[10px] text-morandi-blue-dark underline">連結</a>` : ''}
+                    <span class="text-[9px] px-2 py-0.5 rounded-full ${p.impact === 'Critical' ? 'bg-red-50 text-red-500' : p.impact === 'Read' ? 'bg-green-50 text-green-600' : 'bg-gray-50 text-gray-500'}">${p.impact}</span>
+                </div>
             </div>
-            <button onclick="deleteLit('${p.id}')" class="absolute -top-2 -right-2 w-5 h-5 bg-white text-gray-300 rounded-full shadow-sm hover:text-red-400 text-[10px]"><i class="fa-solid fa-times"></i></button>
+            <button onclick="event.stopPropagation();deleteLit('${p.id}')" class="absolute -top-2 -right-2 w-5 h-5 bg-white text-gray-300 rounded-full shadow-sm hover:text-red-400 text-[10px]"><i class="fa-solid fa-times"></i></button>
         </div>`).join('');
     if (!papers.length) grid.innerHTML = '<div class="col-span-full text-center text-gray-400 py-10">No research papers added yet.</div>';
 }
-function openLitModal() { document.getElementById('litModal').classList.remove('hidden'); }
+function openLitModal(id) {
+    editingLitId = id || null;
+    const p = id ? (JSON.parse(localStorage.getItem(ACAD_LIT_KEY) || '[]').find(x => x.id === id) || {}) : {};
+    document.getElementById('lit-title').value = p.title || '';
+    document.getElementById('lit-journal').value = p.journal || '';
+    document.getElementById('lit-year').value = p.year || '';
+    document.getElementById('lit-impact').value = p.impact || 'ToRead';
+    document.getElementById('lit-url').value = p.url || '';
+    document.getElementById('lit-note').value = p.note || '';
+    document.getElementById('litModal').classList.remove('hidden');
+}
+function closeLitModal() { document.getElementById('litModal').classList.add('hidden'); editingLitId = null; }
 function saveLitPaper() {
     const papers = JSON.parse(localStorage.getItem(ACAD_LIT_KEY) || '[]');
-    papers.push({ id:Date.now().toString(), title:document.getElementById('lit-title').value, journal:document.getElementById('lit-journal').value, year:document.getElementById('lit-year').value, impact:document.getElementById('lit-impact').value });
+    const rec = { id: editingLitId || Date.now().toString(), title:document.getElementById('lit-title').value, journal:document.getElementById('lit-journal').value, year:document.getElementById('lit-year').value, impact:document.getElementById('lit-impact').value, url:document.getElementById('lit-url').value, note:document.getElementById('lit-note').value };
+    const idx = papers.findIndex(p => p.id === rec.id);
+    if (idx >= 0) papers[idx] = rec; else papers.push(rec);
     localStorage.setItem(ACAD_LIT_KEY, JSON.stringify(papers)); syncToCloud();
-    document.getElementById('litModal').classList.add('hidden'); renderLitGrid();
+    closeLitModal(); renderLitGrid();
 }
 function deleteLit(id) {
     if (!confirm('確定要刪除這篇文獻嗎？')) return;
